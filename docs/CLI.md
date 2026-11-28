@@ -146,3 +146,7 @@ task revision and command-digest flags reject changes after a plan was reviewed.
 project, execution and cursor filters. `checks abandon --check ID [--force]` records
 lost supervision without signaling stored PIDs. Run returns 1 for failed, stale,
 timed-out, cancelled or unstarted commands. See [verification](VERIFICATION.md).
+
+The TUI uses the same check discovery and runner commands; it adds an exact command
+review, snapshot/revision binding, owned-child cancellation and live result inspection.
+It does not implement another executor or database writer. See [TUI](TUI.md).

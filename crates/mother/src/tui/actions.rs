@@ -32,6 +32,18 @@ pub(super) enum Action {
     Stop {
         worker_label: String,
     },
+    DiscoverChecks {
+        execution_id: String,
+    },
+    Verify {
+        execution_id: String,
+        task_revision: u64,
+        snapshot: String,
+        command: crate::verification::CheckCommand,
+    },
+    StopCheck {
+        supervisor_pid: u32,
+    },
 }
 
 pub(super) struct CommandRequest {
@@ -44,6 +56,8 @@ pub(super) struct Effect {
     pub message: String,
     pub project_id: Option<String>,
     pub task_id: Option<String>,
+    pub check_plan: Option<Value>,
+    pub show_checks: bool,
 }
 
 pub(super) struct Feedback {
@@ -51,7 +65,13 @@ pub(super) struct Feedback {
     pub result: Result<Effect>,
 }
 
+enum JobKind {
+    Worker,
+    Check { execution_id: String },
+}
+
 struct Job {
+    kind: JobKind,
     child: Child,
     task_id: String,
     label: String,
@@ -224,6 +244,7 @@ async fn apply(dir: &Path, command: &CommandRequest, jobs: &mut Vec<Job>) -> Res
                 .process_group(0)
                 .spawn()?;
             jobs.push(Job {
+                kind: JobKind::Worker,
                 child,
                 task_id: task_id.clone(),
                 label,
@@ -232,6 +253,130 @@ async fn apply(dir: &Path, command: &CommandRequest, jobs: &mut Vec<Job>) -> Res
                 stopping: false,
             });
             Ok(Effect {message:"Codex supervisor started. Watch Tasks and Workers for the canonical execution state.".into(),task_id:Some(task_id.clone()),..Default::default()})
+        }
+        Action::DiscoverChecks { execution_id } => {
+            let executable = std::env::current_exe()?;
+            let dir = dir.to_owned();
+            let execution_id = execution_id.clone();
+            let output = tokio::task::spawn_blocking(move || {
+                Command::new(executable)
+                    .arg("--data-dir")
+                    .arg(dir)
+                    .arg("--json")
+                    .args(["checks", "discover", "--execution"])
+                    .arg(execution_id)
+                    .stdin(Stdio::null())
+                    .output()
+            })
+            .await
+            .map_err(|e| Error::Unavailable(e.to_string()))??;
+            let value: Value = serde_json::from_slice(&output.stdout).map_err(|_| {
+                Error::Unavailable("check discovery returned no valid result".into())
+            })?;
+            if !output.status.success() {
+                return Err(Error::Invalid(
+                    value["error"]["message"]
+                        .as_str()
+                        .unwrap_or("cannot discover checks for this execution")
+                        .into(),
+                ));
+            }
+            Ok(Effect {
+                message: "Review the proposed project check before running it.".into(),
+                check_plan: Some(value["result"].clone()),
+                ..Default::default()
+            })
+        }
+        Action::Verify {
+            execution_id,
+            task_revision,
+            snapshot,
+            command: spec,
+        } => {
+            let label = format!("check-{}", command.id);
+            if jobs.iter().any(|job| job.label == label) {
+                return Ok(Effect {
+                    message: "This check is already supervised.".into(),
+                    show_checks: true,
+                    ..Default::default()
+                });
+            }
+            let worker = call(
+                dir,
+                Operation::WorkerExecutionGet {
+                    execution_id: execution_id.clone(),
+                },
+            )
+            .await?;
+            let output = dir.join(format!("tui-{}.json", command.id));
+            let diagnostics = dir.join(format!("tui-{}.log", command.id));
+            let child = Command::new(std::env::current_exe()?)
+                .arg("--data-dir")
+                .arg(dir)
+                .arg("--json")
+                .args(["checks", "run", "--execution"])
+                .arg(execution_id)
+                .arg("--name")
+                .arg(&spec.name)
+                .arg("--timeout-seconds")
+                .arg(spec.timeout_seconds.to_string())
+                .arg("--expected-snapshot")
+                .arg(snapshot)
+                .arg("--expected-task-revision")
+                .arg(task_revision.to_string())
+                .arg("--expected-command")
+                .arg(crate::verification::command_digest(spec)?)
+                .stdin(Stdio::null())
+                .stdout(config::private_file(&output)?)
+                .stderr(config::private_file(&diagnostics)?)
+                .process_group(0)
+                .spawn()?;
+            jobs.push(Job {
+                kind: JobKind::Check {
+                    execution_id: execution_id.clone(),
+                },
+                child,
+                task_id: worker["task_id"].as_str().unwrap_or_default().into(),
+                label,
+                output,
+                diagnostics,
+                stopping: false,
+            });
+            Ok(Effect {
+                message:
+                    "Check supervisor started. Command results are separate from task acceptance."
+                        .into(),
+                show_checks: true,
+                ..Default::default()
+            })
+        }
+        Action::StopCheck { supervisor_pid } => {
+            let job = jobs
+                .iter_mut()
+                .find(|job| {
+                    matches!(job.kind, JobKind::Check { .. }) && job.child.id() == *supervisor_pid
+                })
+                .ok_or_else(|| {
+                    Error::Invalid(
+                        "only checks launched by this dashboard session can be cancelled here"
+                            .into(),
+                    )
+                })?;
+            if job.child.try_wait()?.is_some() {
+                return Err(Error::Conflict(
+                    "check supervisor already exited; refresh the result".into(),
+                ));
+            }
+            if !job.stopping {
+                if unsafe { libc::kill(job.child.id() as i32, libc::SIGTERM) } != 0 {
+                    return Err(std::io::Error::last_os_error().into());
+                }
+                job.stopping = true;
+            }
+            Ok(Effect {
+                message: "Cancellation requested; waiting for confirmed check termination.".into(),
+                ..Default::default()
+            })
         }
         Action::Stop { worker_label } => {
             let job = jobs
@@ -269,6 +414,12 @@ fn finished(job: &Job, status: std::process::ExitStatus) -> Effect {
         let mut text=String::new();
         config::read_private_file(&job.output)?.take(1024*1024).read_to_string(&mut text)?;
         let value:Value=serde_json::from_str(&text)?;
+        if let Some(message)=value["error"]["message"].as_str() {return Ok(format!("Supervisor could not start: {}",super::clean(message)));}
+        if let JobKind::Check {execution_id}=&job.kind {
+            let result=&value["result"];
+            if result["execution_id"]!=*execution_id || result["task_id"]!=job.task_id {return Err(Error::Integrity("check result does not match this owned launch".into()));}
+            return Ok(format!("Check {}: {}. Behavioral acceptance remains separate.",super::field(&result["command"],"name"),super::field(result,"status")));
+        }
         let worker=&value["result"];
         if worker["worker_label"]!=job.label || worker["task_id"]!=job.task_id {return Err(Error::Integrity("supervisor result does not match the launch".into()));}
         let outcome=super::field(&worker["process"],"status");
@@ -310,4 +461,20 @@ pub(super) async fn serve(
     }
     // Dropping Child handles does not kill processes. Supervisors have separate process groups
     // and private file output, so explicit dashboard detachment leaves them operational.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn stored_supervisor_id_does_not_grant_cross_session_cancellation() {
+        let request = CommandRequest {
+            id: "fixture".into(),
+            action: Action::StopCheck {
+                supervisor_pid: std::process::id(),
+            },
+        };
+        let result = apply(Path::new("/not-a-runtime"), &request, &mut Vec::new()).await;
+        assert!(matches!(result, Err(Error::Invalid(_))));
+    }
 }

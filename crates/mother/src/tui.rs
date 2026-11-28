@@ -24,7 +24,7 @@ use std::{
 };
 use tokio::sync::{mpsc, watch};
 
-const TABS: [&str; 7] = [
+const TABS: [&str; 8] = [
     "Overview",
     "Tasks",
     "Workers",
@@ -32,6 +32,7 @@ const TABS: [&str; 7] = [
     "Continuity",
     "Accounts",
     "Activity",
+    "Checks",
 ];
 const PAGE_CAP: usize = 1000;
 
@@ -46,6 +47,8 @@ struct Snapshot {
     accounts: Vec<Value>,
     activity: Vec<Value>,
     task_detail: Value,
+    checks: Vec<Value>,
+    check_detail: Value,
     project: usize,
     error: Option<String>,
     refreshed: String,
@@ -56,6 +59,7 @@ struct Selection {
     project: usize,
     project_id: Option<String>,
     task_id: Option<String>,
+    verification_id: Option<String>,
 }
 
 async fn call(dir: &Path, operation: Operation) -> Result<Value> {
@@ -181,6 +185,29 @@ async fn snapshot(dir: &Path, selection: &Selection) -> Result<Snapshot> {
         limit: 100,
     })
     .await?;
+    data.checks = pages(dir, |after| Operation::VerificationsList {
+        task_id: None,
+        project_id: id.clone(),
+        execution_id: None,
+        after,
+        limit: 100,
+    })
+    .await?;
+    data.checks.reverse();
+    if let Some(verification_id) = &selection.verification_id
+        && data
+            .checks
+            .iter()
+            .any(|r| r["id"].as_str() == Some(verification_id.as_str()))
+    {
+        data.check_detail = call(
+            dir,
+            Operation::VerificationGet {
+                verification_id: verification_id.clone(),
+            },
+        )
+        .await?;
+    }
     data.workers.reverse();
     data.activity.reverse();
     Ok(data)
@@ -270,6 +297,45 @@ fn worker_detail(worker: &Value) -> Vec<Line<'static>> {
     lines
 }
 
+fn check_detail(check: &Value) -> Vec<Line<'static>> {
+    let mut lines = vec![
+        heading("Check", field(&check["command"], "name")),
+        heading("Result", field(check, "status")),
+        heading("Freshness", field(check, "freshness")),
+        heading("Exit code", field(check, "exit_code")),
+        heading("Started", field(check, "created_at")),
+        heading("Finished", field(check, "ended_at")),
+        heading("Task", field(check, "task_id")),
+        heading("Execution", field(check, "execution_id")),
+        heading("Snapshot", field(&check["snapshot_before"], "digest")),
+        heading("Source scope", field(&check["snapshot_before"], "scope")),
+        Line::raw(""),
+    ];
+    if let Some(argv) = check["command"]["argv"].as_array() {
+        for arg in argv {
+            lines.push(Line::raw(arg.to_string()));
+        }
+    }
+    for stream in ["stdout", "stderr"] {
+        lines.push(Line::raw(""));
+        lines.push(heading(stream, field(&check["logs"][stream], "path")));
+        lines.push(heading(
+            "Log SHA-256",
+            field(&check["logs"][stream], "sha256"),
+        ));
+        lines.push(heading(
+            "Truncated",
+            field(&check["logs"][stream], "truncated"),
+        ));
+    }
+    lines.push(Line::raw(""));
+    lines.push(Line::styled(
+        "A command pass is not behavioral approval or task completion.",
+        Style::default().fg(Color::Yellow),
+    ));
+    lines
+}
+
 fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll: u16) {
     let outer = Layout::default()
         .direction(Direction::Vertical)
@@ -323,6 +389,7 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
         4 => &data.handoffs,
         5 => &data.accounts,
         6 => &data.activity,
+        7 => &data.checks,
         _ => &data.projects,
     };
     if tab == 0 {
@@ -344,6 +411,7 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
             ),
             heading("Personas", data.personas.len()),
             heading("Handoffs", data.handoffs.len()),
+            heading("Checks", data.checks.len()),
             heading("Schema", field(&data.health, "schema_version")),
             Line::raw(""),
             Line::raw("Mother remembers tasks, worktrees, decisions and handoffs."),
@@ -354,9 +422,7 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
             Line::raw("Describe a task objective and acceptance criteria, then mark it ready."),
             Line::raw("Start Codex from Tasks. Inspect retained output in Workers."),
             Line::raw(""),
-            Line::raw(
-                "a Register project · n Create task · t Mark ready · r Start Codex · s Stop owned worker",
-            ),
+            Line::raw("a Project · n Task · t Ready · r Codex · v Check · s Stop owned run"),
         ];
         if let Some(worker) = data.workers.first() {
             lines.push(Line::raw(""));
@@ -395,6 +461,11 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
                     3 => format!("{}  {}", field(item, "name"), field(item, "status")),
                     4 => format!("{}  {}", field(item, "id"), field(item, "created_at")),
                     5 => format!("{}  {}", field(item, "login"), field(item, "status")),
+                    7 => format!(
+                        "{}  {}",
+                        field(item, "status"),
+                        field(&item["command"], "name")
+                    ),
                     _ => format!("{}  {}", field(item, "action"), field(item, "created_at")),
                 };
                 ListItem::new(label)
@@ -423,11 +494,16 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
         if tab == 1 && data.task_detail["id"] == item["id"] && !item.is_null() {
             item = data.task_detail.clone();
         }
+        if tab == 7 && data.check_detail["id"] == item["id"] && !item.is_null() {
+            item = data.check_detail.clone();
+        }
         let mut lines = if item.is_null() {
             vec![
                 Line::raw("No records yet."),
                 Line::raw("Create work through Codex MCP or motherctl."),
             ]
+        } else if tab == 7 {
+            check_detail(&item)
         } else if tab == 2 {
             worker_detail(&item)
         } else {
@@ -495,7 +571,7 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
         format!(" {} · q quit", clean(error))
     } else {
         format!(
-            " a project · n task · t ready · r run · s stop | Tab views · p switch project · q quit | {}",
+            " a project  n task  t ready  r run  v check  s stop  p switch  q quit | {}",
             data.refreshed
         )
     };
@@ -615,7 +691,20 @@ fn interactive(
                         tab = 1;
                         scroll = 0;
                     }
-                    if matches {
+                    if effect.show_checks {
+                        tab = 7;
+                        selected = 0;
+                        scroll = 0;
+                    }
+                    if let Some(plan) = effect.check_plan {
+                        match Form::checks(plan) {
+                            Ok(dialog) => form = Some(dialog),
+                            Err(error) => {
+                                form = None;
+                                notice = error.to_string();
+                            }
+                        }
+                    } else if matches {
                         form = None;
                     }
                 }
@@ -634,6 +723,7 @@ fn interactive(
                 project: 0,
                 project_id: Some(id),
                 task_id: None,
+                verification_id: None,
             });
         }
         if tab == 1
@@ -646,6 +736,29 @@ fn interactive(
             selected = index;
             focus_task = None;
         }
+        let viewed_check = if tab == 7 {
+            data.checks
+                .get(selected)
+                .and_then(|check| check["id"].as_str())
+                .map(str::to_owned)
+        } else {
+            None
+        };
+        let viewed_task = if tab == 1 {
+            data.tasks
+                .get(selected)
+                .and_then(|task| task["id"].as_str())
+                .map(str::to_owned)
+        } else {
+            None
+        };
+        project_tx.send_if_modified(|selection| {
+            let changed =
+                selection.verification_id != viewed_check || selection.task_id != viewed_task;
+            selection.verification_id = viewed_check;
+            selection.task_id = viewed_task;
+            changed
+        });
         terminal.draw(|frame| {
             draw(frame, &data, tab, selected, scroll);
             if !notice.is_empty() {
@@ -684,6 +797,10 @@ fn interactive(
                         if matches!(dialog.kind, Kind::Quit) {
                             break;
                         }
+                        if matches!(dialog.kind, Kind::Info) {
+                            form = None;
+                            continue;
+                        }
                         match dialog.command() {
                             Ok(command) => match command_tx.try_send(command) {
                                 Ok(()) => {
@@ -711,7 +828,7 @@ fn interactive(
         if key.kind != KeyEventKind::Press {
             continue;
         }
-        let opening_action = matches!(key.code, KeyCode::Char('a' | 'n' | 't' | 'r'));
+        let opening_action = matches!(key.code, KeyCode::Char('a' | 'n' | 't' | 'r' | 'v'));
         if opening_action && data.error.is_some() {
             notice = "Runtime is unavailable; wait for reconnection before changing state.".into();
             continue;
@@ -758,7 +875,62 @@ fn interactive(
                     notice = "Select a task in Tasks first.".into();
                 }
             }
+            KeyCode::Char('v') => {
+                let worker = if tab == 2 {
+                    data.workers.get(selected)
+                } else if tab == 7 {
+                    data.checks.get(selected).and_then(|check| {
+                        data.workers
+                            .iter()
+                            .find(|worker| worker["id"] == check["execution_id"])
+                    })
+                } else {
+                    selected_task(&data, tab, selected).and_then(|task| {
+                        data.workers
+                            .iter()
+                            .find(|worker| worker["task_id"] == task["id"])
+                    })
+                };
+                if let Some(worker) = worker {
+                    let id = uuid::Uuid::new_v4().to_string();
+                    let command = actions::CommandRequest {
+                        id: id.clone(),
+                        action: actions::Action::DiscoverChecks {
+                            execution_id: field(worker, "id"),
+                        },
+                    };
+                    match command_tx.try_send(command) {
+                        Ok(()) => {
+                            form = Some(Form::loading_checks(id));
+                            notice =
+                                "Discovering declared checks; no project command is being executed."
+                                    .into()
+                        }
+                        Err(_) => notice = "Action queue is busy; try again.".into(),
+                    }
+                } else {
+                    notice =
+                        "Select a task with retained worker output, or a worker in Workers.".into();
+                }
+            }
             KeyCode::Char('s') => {
+                if tab == 7 {
+                    if let Some(check) = data
+                        .checks
+                        .get(selected)
+                        .filter(|check| check["status"] == "running")
+                    {
+                        if let Some(pid) = check["supervisor_pid"]
+                            .as_u64()
+                            .and_then(|pid| u32::try_from(pid).ok())
+                        {
+                            form = Some(Form::stop_check(pid, field(&check["command"], "name")));
+                        }
+                    } else {
+                        notice = "Select a running check to request cancellation.".into();
+                    }
+                    continue;
+                }
                 let worker = if tab == 2 {
                     data.workers.get(selected)
                 } else {
@@ -784,7 +956,7 @@ fn interactive(
                 selected = 0;
                 scroll = 0;
             }
-            KeyCode::Char(c @ '1'..='7') => {
+            KeyCode::Char(c @ '1'..='8') => {
                 tab = (c as usize) - ('1' as usize);
                 selected = 0;
                 scroll = 0;
@@ -797,6 +969,7 @@ fn interactive(
                     4 => data.handoffs.len(),
                     5 => data.accounts.len(),
                     6 => data.activity.len(),
+                    7 => data.checks.len(),
                     _ => 0,
                 };
                 selected = (selected + 1).min(count.saturating_sub(1));
@@ -818,27 +991,13 @@ fn interactive(
                         .and_then(|p| p["id"].as_str())
                         .map(str::to_owned),
                     task_id: None,
+                    verification_id: None,
                 });
                 selected = 0;
                 scroll = 0;
                 focus_task = None;
             }
             _ => {}
-        }
-        if tab == 1 {
-            let task_id = data
-                .tasks
-                .get(selected)
-                .and_then(|t| t["id"].as_str())
-                .map(str::to_owned);
-            project_tx.send_if_modified(|selection| {
-                if selection.task_id != task_id {
-                    selection.task_id = task_id;
-                    true
-                } else {
-                    false
-                }
-            });
         }
     }
     Ok(())

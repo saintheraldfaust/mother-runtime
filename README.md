@@ -14,7 +14,8 @@ A CLI and terminal dashboard connect to the same service.
 - Stores versioned personas with responsibilities and declared capabilities.
 - Runs Codex workers in separate Git worktrees, with execution leases, heartbeats,
   timeout limits and file observations.
-- Displays tasks, workers, personas, handoffs, GitHub identity metadata and activity
+- Discovers and runs project checks, retaining real process outcomes and source freshness.
+- Displays tasks, workers, checks, personas, handoffs, GitHub identity metadata and activity
   in a Ratatui dashboard.
 
 Codex workers use the existing host login. Mock and OpenCode adapters are also
@@ -71,7 +72,8 @@ See [Codex setup](docs/CODEX.md), [CLI commands](docs/CLI.md) and
 
 Mother is under active development. TUI forms for project registration, task creation
 and worker controls are implemented in the current development changes; regression tests pass. A scripted terminal workflow uses a simulated Codex worker;
-the real project workflow in VS Code remains to be exercised.
+real local check commands are exercised, including cancellation and stale results.
+The real project workflow in VS Code remains to be exercised.
 
 A real Codex worker has produced a file matching
 its declared SHA-256 contract, and a real Codex CLI client has queried Mother through

@@ -36,7 +36,8 @@ motherctl checks run --execution EXECUTION_ID --timeout-seconds 120 -- python3 -
 
 Mother passes argument vectors directly rather than constructing a shell string.
 A deliberately selected shell or package script may itself interpret code; this
-is not a sandbox. Check execution is CLI-only. MCP exposes
+is not a sandbox. Check execution uses the CLI supervisor, including when launched
+from the TUI. MCP exposes
 `mother_verifications_list`, `mother_verification_get` and the
 `mother://verifications/{verification_id}` resource as reads, with no command runner.
 
@@ -99,4 +100,6 @@ If the supervisor is lost, inspect the record and use
 `--force` explicitly marks the record lost. Abandonment never signals stored PIDs
 and does not prove the processes dead. It releases the pending check guard for
 operator reconciliation. No automatic orphan reaper or cross-session cancel service
-is implemented. The TUI execution controls are the next implementation step.
+is implemented. In the TUI, v discovers and reviews checks; Checks (8) shows results and freshness.
+Its cancellation controls use owned Child handles, never authority inferred from
+stored PIDs. See [TUI controls](TUI.md).

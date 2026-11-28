@@ -1,7 +1,8 @@
 # Terminal interface
 
 Project registration, task forms and Codex start/stop controls pass the current
-regression suite and a scripted terminal workflow using a fake Codex executable.
+regression suite and scripted terminal workflows using a fake Codex executable
+and real local check commands.
 The real landing-page workflow in VS Code remains to be exercised.
 
 From the repository root:
@@ -92,17 +93,18 @@ execution. The runtime also remains running.
 | n | Create a task in the selected project |
 | t | Confirm readiness transitions for the selected task |
 | r | Configure and start Codex for a ready task |
-| s | Request a stop for a worker owned by this dashboard session |
+| s | Stop an owned worker or cancel an owned check, depending on the view |
+| v | Discover and review checks for retained worker output |
 | Ctrl-O (task form) | Show / hide advanced file constraints and dependency fields |
 | Tab / Right, Shift-Tab / Left | Next / previous view |
-| 1–7 | Select a view |
+| 1–8 | Select a view (8 opens Checks) |
 | Up / Down | Select a record |
 | j / k | Scroll details |
 | p | Cycle projects |
 | q / Esc / Ctrl-C | Open the quit confirmation |
 
 Views show project overview, tasks, workers, personas, handoff metadata, global
-GitHub account metadata and activity. Task details include the selected task's
+GitHub account metadata, activity and command checks. Task details include the selected task's
 objective. Lists follow service cursors up to 1,000 records per collection.
 
 Reads and mutations run outside the terminal event loop. The TUI uses canonical
@@ -117,3 +119,30 @@ authentication values are not shown.
 Behavioral criteria remain unverified until appropriate verification is implemented.
 Worker output and discovered file hashes do not satisfy them automatically. A task
 with no file constraints cannot complete through an empty file-evidence check.
+
+## Check worker output
+
+Select a task with retained output, a worker in Workers, or an existing record in
+Checks, then press **v**. Discovery reads the project's check declarations without
+executing them. A pending discovery dialog prevents its asynchronous result from
+replacing another form you are editing. If no checks exist, the dialog says so;
+there is no fabricated successful result. Ask the coding agent to provide appropriate
+project scripts or `mother-checks.json` when needed.
+
+Choose a discovered check name and timeout. The command review shows each exact
+argument as a JSON string. Ctrl-Up / Ctrl-Down scrolls long commands. Press Ctrl-S
+only after reviewing the command; it runs project code under your OS-user authority,
+not in an OS sandbox. Source, command-digest and task-revision checks reject a plan
+that changed after you reviewed it.
+
+The **Checks** view (8) shows persisted process results. Selecting a finalized
+record rechecks covered source freshness. A historical passed command may now be
+stale; status and freshness remain distinct. Log paths, hashes and truncation
+metadata are shown, while raw output stays in private runtime files. No result is
+presented as behavioral acceptance, independent review or task completion.
+
+Select a running check and press s to request cancellation of a supervisor owned
+by the current dashboard session. Cancellation is reported only after the process
+exits and its result is recorded. Quitting detaches active check supervisors; they
+continue. A new dashboard can read those results but cannot cancel detached checks
+by trusting a stored PID. Use the documented lost-supervision procedure if required.

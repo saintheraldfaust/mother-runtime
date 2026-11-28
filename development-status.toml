@@ -1,8 +1,8 @@
 format_version = 1
 updated_on = "2026-11-28"
 directive = "MOTHER.md"
-milestone = "Outcome-driven task intake, optional file constraints, discovered artifact evidence and terminal project/task/Codex execution controls"
-next_objective = "Expose project-check selection, execution and result freshness in the TUI"
+milestone = "Durable revision-bound command verification with project check discovery, owner-run execution, read-only MCP access and terminal review/results controls"
+next_objective = "Bind appropriate check evidence to acceptance criteria and explicit review, then safely integrate reviewed worktree output"
 
 [implemented]
 cargo_workspace = true
@@ -90,10 +90,10 @@ provider_repository_mutation_claim = "not_guaranteed"
 provider_credentials_host_managed = true
 
 [verification]
-scope = "54 unit and 25 process tests; real local check execution and MCP reads verified; real VS Code/browser workflow remains pending"
+scope = "57 unit and 25 process tests; scripted TUI check workflow and real local command execution verified; real VS Code/browser workflow remains pending"
 platform = "macOS"
 rustc = "1.97.1"
-unit_tests = 54
+unit_tests = 57
 process_integration_tests = 25
 format_check_passed = true
 strict_clippy_passed = true
@@ -325,4 +325,16 @@ stale_source_results_rejected = true
 read_only_mcp_tools_and_resource = true
 workspace_tests_passed = 79
 tui_controls_implemented = false
+behavioral_acceptance_implemented = false
+
+[verification_tui_2026_11_28]
+check_discovery_and_command_review = true
+reviewed_command_and_source_binding = true
+owned_check_cancellation = true
+live_result_and_freshness_view = true
+active_check_detachment_verified = true
+cross_session_cancellation_rejected = true
+scripted_terminal_workflow_verified = true
+workspace_tests_passed = 82
+real_provider_calls_for_this_step = false
 behavioral_acceptance_implemented = false

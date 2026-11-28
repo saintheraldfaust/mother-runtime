@@ -35,6 +35,12 @@ fn context(tx: &Transaction<'_>, dir: &Path, execution_id: &str) -> Result<(Valu
             "finish or reconcile the worker before checking its output".into(),
         ));
     }
+    let active_task:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM worker_executions e LEFT JOIN worker_processes p ON p.execution_id=e.id WHERE e.task_id=?1 AND (e.status IN ('leased','running') OR p.status='running'))",[worker["task_id"].as_str().unwrap()],|r|r.get(0))?;
+    if active_task {
+        return Err(Error::Conflict(
+            "finish or reconcile active worker attempts for this task before verification".into(),
+        ));
+    }
     Ok((worker, expected))
 }
 

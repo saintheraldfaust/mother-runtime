@@ -1401,6 +1401,8 @@ fn provider_prompt(task: &serde_json::Value, worktree: &Path) -> String {
          Optional file constraints:\n{files}\n\n\
          Inspect the repository and describe a brief implementation plan before editing. \
          Determine the implementation files yourself; the user does not have to name them.\n\n\
+         Provide meaningful runnable checks through existing project scripts or, when needed, a root mother-checks.json file with a checks array of name, argv and timeout_seconds. \
+         Declaring checks does not mean they ran.\n\n\
          Make the requested changes in the worktree and run relevant local checks. \
          Do not claim that Mother completed or verified the task; the runtime observes \
          file constraints and discovered changed files separately. End with a concise summary of changes, files, checks actually performed and acceptance criteria still unverified.",

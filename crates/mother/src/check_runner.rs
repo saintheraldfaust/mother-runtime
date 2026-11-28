@@ -185,7 +185,7 @@ pub async fn run(
         command.timeout_seconds = timeout;
     }
     command.validate()?;
-    let command_digest = command_digest(&command)?;
+    let command_digest = verification::command_digest(&command)?;
     if expected_command.is_some_and(|expected| expected != command_digest) {
         return Err(Error::Conflict(
             "check command changed since confirmation; discover and review it again".into(),
@@ -331,13 +331,6 @@ pub async fn run(
     .await?;
     super::output(&json!({"result":finished}), compact)?;
     Ok(finished["status"] == "passed")
-}
-pub fn command_digest(command: &CheckCommand) -> Result<String> {
-    use sha2::{Digest, Sha256};
-    Ok(Sha256::digest(serde_json::to_vec(command)?)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
 }
 pub async fn abandon(dir: &Path, id: String, force: bool, compact: bool) -> Result<bool> {
     let value = super::request_result(

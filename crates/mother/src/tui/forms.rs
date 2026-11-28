@@ -34,6 +34,14 @@ pub(super) enum Kind {
     Stop {
         label: String,
     },
+    Verify {
+        plan: serde_json::Value,
+        checks: Vec<crate::verification::CheckCommand>,
+    },
+    StopCheck {
+        supervisor_pid: u32,
+    },
+    Info,
     Quit,
 }
 
@@ -140,6 +148,7 @@ pub(super) struct Form {
     fields: Vec<Input>,
     focused: usize,
     advanced: bool,
+    review_scroll: u16,
 }
 
 impl Form {
@@ -161,6 +170,7 @@ impl Form {
             fields,
             focused: 0,
             advanced: false,
+            review_scroll: 0,
         }
     }
     pub fn project() -> Self {
@@ -256,12 +266,73 @@ impl Form {
             vec![],
         )
     }
+    pub fn loading_checks(id: String) -> Self {
+        let mut form = Self::new(
+            Kind::Info,
+            "Discovering project checks",
+            "No project command is being executed.".into(),
+            "Reading the retained source snapshot and the project's declared checks.",
+            vec![],
+        );
+        form.id = id;
+        form.pending = true;
+        form
+    }
+    pub fn checks(plan: serde_json::Value) -> Result<Self> {
+        let checks: Vec<crate::verification::CheckCommand> =
+            serde_json::from_value(plan["checks"].clone())?;
+        if checks.is_empty() {
+            return Ok(Self::new(
+                Kind::Info,
+                "No project checks declared",
+                "No check has run and no passing result is recorded.".into(),
+                "Ask the coding agent to provide appropriate project scripts or mother-checks.json, then discover again. No filenames or commands need to be guessed by the user.",
+                vec![],
+            ));
+        }
+        let selected = checks
+            .iter()
+            .find(|c| c.name == "test")
+            .unwrap_or(&checks[0]);
+        let fields = vec![
+            Input::new("Check name", selected.name.clone(), false, 128),
+            Input::new(
+                "Timeout in seconds (1–3600)",
+                selected.timeout_seconds.to_string(),
+                false,
+                4,
+            ),
+        ];
+        let names = checks
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        Ok(Self::new(
+            Kind::Verify { plan, checks },
+            "Run project check",
+            format!(
+                "Available checks: {names}\nThis runs project code under your OS user, outside a sandbox."
+            ),
+            "Review the program and arguments below before Ctrl-S. Ctrl-Up/Down scrolls the command. A command pass is not behavioral approval or task completion.",
+            fields,
+        ))
+    }
+    pub fn stop_check(supervisor_pid: u32, name: String) -> Self {
+        Self::new(
+            Kind::StopCheck { supervisor_pid },
+            "Cancel project check",
+            format!("Check: {name}"),
+            "Only a supervisor owned by this dashboard session can be cancelled. Cancellation waits for confirmed process-group termination and preserves the result and private logs.",
+            vec![],
+        )
+    }
     pub fn quit() -> Self {
         Self::new(
             Kind::Quit,
             "Close dashboard",
             "Worker supervisors launched here continue after you quit.".into(),
-            "To stop a worker first, press Esc, select it in Workers and press s. Enter detaches this dashboard and leaves the runtime and supervisors running.",
+            "To stop work first, press Esc, select an owned run in Workers or Checks and press s. Enter detaches this dashboard and leaves the runtime and supervisors running.",
             vec![],
         )
     }
@@ -275,6 +346,20 @@ impl Form {
     pub fn key(&mut self, key: KeyEvent) {
         if self.pending {
             return;
+        }
+        if matches!(self.kind, Kind::Verify { .. }) && key.modifiers.contains(KeyModifiers::CONTROL)
+        {
+            match key.code {
+                KeyCode::Down => {
+                    self.review_scroll = self.review_scroll.saturating_add(1);
+                    return;
+                }
+                KeyCode::Up => {
+                    self.review_scroll = self.review_scroll.saturating_sub(1);
+                    return;
+                }
+                _ => {}
+            }
         }
         if matches!(self.kind, Kind::Task { .. })
             && key.code == KeyCode::Char('o')
@@ -434,6 +519,38 @@ impl Form {
                         model: value(2),
                     }
                 }
+                Kind::Verify { plan, checks } => {
+                    let mut command = checks
+                        .iter()
+                        .find(|command| command.name == value(0))
+                        .cloned()
+                        .ok_or_else(|| {
+                            Error::Invalid("choose one of the discovered check names".into())
+                        })?;
+                    command.timeout_seconds = value(1)
+                        .parse()
+                        .map_err(|_| Error::Invalid("invalid check timeout".into()))?;
+                    command.validate()?;
+                    Action::Verify {
+                        execution_id: plan["execution_id"]
+                            .as_str()
+                            .ok_or_else(|| {
+                                Error::Integrity("missing execution in check plan".into())
+                            })?
+                            .into(),
+                        task_revision: plan["task_revision"]
+                            .as_u64()
+                            .ok_or_else(|| Error::Integrity("missing task revision".into()))?,
+                        snapshot: plan["snapshot"]["digest"]
+                            .as_str()
+                            .ok_or_else(|| Error::Integrity("missing source snapshot".into()))?
+                            .into(),
+                        command,
+                    }
+                }
+                Kind::StopCheck { supervisor_pid } => Action::StopCheck {
+                    supervisor_pid: *supervisor_pid,
+                },
                 Kind::Stop { label } => Action::Stop {
                     worker_label: label.clone(),
                 },
@@ -500,7 +617,41 @@ impl Form {
             })
             .collect::<Vec<_>>();
         frame.render_widget(List::new(labels), sections[1]);
-        if let Some(input) = self.fields.get(self.focused) {
+        if let Kind::Verify { checks, .. } = &self.kind {
+            let selected = checks
+                .iter()
+                .find(|command| command.name == self.fields[0].value.trim());
+            let mut lines = vec![Line::raw(
+                "Proposed command (each argument is shown as a JSON string):",
+            )];
+            if let Some(command) = selected {
+                for (index, arg) in command.argv.iter().enumerate() {
+                    lines.push(Line::raw(format!(
+                        "[{index}] {}",
+                        serde_json::to_string(arg).unwrap_or_default()
+                    )));
+                }
+                lines.push(Line::raw(format!(
+                    "Timeout: {} seconds",
+                    self.fields[1].value
+                )));
+            } else {
+                lines.push(Line::raw(
+                    "Unknown check name; no command can be submitted.",
+                ));
+            }
+            frame.render_widget(
+                Paragraph::new(lines)
+                    .wrap(Wrap { trim: false })
+                    .scroll((self.review_scroll, 0))
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .title(" Command review "),
+                    ),
+                sections[2],
+            );
+        } else if let Some(input) = self.fields.get(self.focused) {
             let mut shown = input.value.clone();
             shown.insert(input.cursor, '▌');
             let line = input.value[..input.cursor]
@@ -648,5 +799,43 @@ mod tests {
             matches!(&input.acceptance_criteria[0],AcceptanceCriterion::Outcome(text) if text=="Works on mobile")
         );
         assert_eq!(input.artifact_constraints[0].path, "README.md");
+    }
+    #[test]
+    fn check_review_preserves_exact_arguments_and_rejects_unlisted_checks() {
+        let plan = serde_json::json!({"execution_id":"execution","task_revision":7,"snapshot":{"digest":"a".repeat(64)},"checks":[{"name":"test","argv":["node","argument with spaces","line\nbreak"],"timeout_seconds":30}]});
+        let mut form = Form::checks(plan).unwrap();
+        let command = form.command().unwrap();
+        let Action::Verify {
+            command,
+            task_revision,
+            snapshot,
+            ..
+        } = command.action
+        else {
+            panic!("expected check action")
+        };
+        assert_eq!(
+            command.argv,
+            vec!["node", "argument with spaces", "line\nbreak"]
+        );
+        assert_eq!(task_revision, 7);
+        assert_eq!(snapshot, "a".repeat(64));
+        let mut terminal = Terminal::new(TestBackend::new(120, 35)).unwrap();
+        terminal.draw(|frame| form.render(frame)).unwrap();
+        let text = format!("{:?}", terminal.backend().buffer());
+        assert!(text.contains("Command review"));
+        assert!(text.contains("argument with spaces"));
+        form.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+        form.paste("unlisted");
+        assert!(form.command().is_err());
+    }
+    #[test]
+    fn missing_checks_produce_information_not_synthetic_execution() {
+        let form = Form::checks(serde_json::json!({"checks":[]})).unwrap();
+        assert!(matches!(form.kind, Kind::Info));
+        assert!(form.command().is_err());
+        let loading = Form::loading_checks("request".into());
+        assert_eq!(loading.id, "request");
+        assert!(!loading.submit_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)));
     }
 }

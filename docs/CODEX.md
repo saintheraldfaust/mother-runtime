@@ -96,3 +96,9 @@ Worker prompts request repository inspection and a brief implementation plan bef
 editing. Optional known-file constraints are included separately from behavioral
 criteria. Discovered files and their runtime observations appear in Workers even
 when no paths were supplied at task creation. These do not verify acceptance criteria.
+
+The worker brief asks the coding agent to provide meaningful runnable validation via
+existing project scripts or, when needed, `mother-checks.json`. This declaration is
+not proof of execution. After the worker finishes, press v in Mother to review and
+run a declared check. Check results and source freshness appear in Checks (8), and
+can be retrieved by another coding session through read-only MCP verification tools.

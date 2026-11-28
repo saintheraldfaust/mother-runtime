@@ -81,5 +81,7 @@ handling are not part of this slice.
 
 Verification progress: durable command-check records, bounded source snapshots,
 project check discovery, owner-run process execution and read-only MCP access are
-implemented and tested. The next step exposes check selection and results in the TUI.
+implemented and tested. The TUI now exposes command review, check execution, cancellation and source-freshness results.
+Next bind appropriate evidence to specific acceptance criteria and explicit review;
+then add safe integration of reviewed worktree changes into the project repository.
 Passing a command does not satisfy natural-language criteria or approve a task.

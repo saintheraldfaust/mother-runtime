@@ -9,7 +9,7 @@ cargo test --workspace --locked
 cargo deny --locked check
 ```
 
-The current suite passes 54 unit tests and twenty-five process integration tests.
+The current suite passes 57 unit tests and twenty-five process integration tests.
 Tests use temporary local directories and never touch real account credentials,
 remotes, or the default `~/.mother` installation.
 
@@ -178,7 +178,7 @@ this milestone's hosted results must be checked after publication.
 
 New regression cases cover task-form project binding and retry keys, multiline and
 Unicode editing, stale launch rejection before lease acquisition, and graceful
-SIGTERM termination with durable killed/failed state. The updated workspace suite passes all 79 tests.
+SIGTERM termination with durable killed/failed state. The updated workspace suite passes all 82 tests.
 
 A scripted PTY exercise passed project registration, task creation, readiness,
 empty-HEAD rejection without a lease, retry after an initial commit, fake Codex
@@ -212,3 +212,11 @@ concurrent-run/cleanup rejection, source mutation, later staleness and service r
 Separate tests discover actual package scripts and explicit manifests without running
 them. MCP reads retrieve results while command-start tools remain unavailable. No
 paid model call or real application/browser correctness is inferred from these checks.
+
+TUI check forms preserve exact arguments and reject undiscovered names, show no-check
+information without execution, and reject cancellation without an owned child. A
+scripted PTY flow creates a filename-free task, uses a fake coding worker to declare
+checks, confirms discovery runs no command, explicitly starts real checks, detects
+later stale source, cancels an owned check, detaches another active check and verifies
+a second dashboard cannot cancel it. The detached check finishes and remains readable.
+No real coding-provider or browser verification is inferred from this fixture.

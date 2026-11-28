@@ -238,3 +238,10 @@ Their source scope excludes documented dependency/output directories. A changed
 snapshot cannot produce a current passing result, and raw check logs remain private.
 Lifecycle writes retain local-operator authority and transactional audit/retry checks.
 See [verification](VERIFICATION.md). The service does not execute arbitrary commands.
+
+The TUI reviews discovered check names and exact JSON-escaped arguments before
+launch. It binds the reviewed command digest, task revision and source snapshot.
+Discovery is read-only, and no-check projects receive no passing record. Check
+cancellation only signals a child supervisor still owned by that dashboard process.
+Detached checks cannot be adopted for signaling through stored metadata. Terminal
+fixtures verify owned cancellation, detachment and cross-session cancellation rejection.

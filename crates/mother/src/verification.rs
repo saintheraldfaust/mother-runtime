@@ -41,9 +41,14 @@ pub struct CheckCommand {
 }
 impl CheckCommand {
     pub fn validate(&self) -> Result<()> {
-        if self.name.trim().is_empty() || self.name.len() > 128 || self.name.contains('\0') {
+        if self.name.trim().is_empty()
+            || self.name.len() > 128
+            || self.name.trim() != self.name
+            || self.name.chars().any(char::is_control)
+        {
             return Err(Error::Invalid(
-                "check name must contain 1..=128 bytes and no NUL".into(),
+                "check name must contain 1..=128 printable bytes without surrounding whitespace"
+                    .into(),
             ));
         }
         if self.argv.is_empty()
@@ -65,6 +70,10 @@ impl CheckCommand {
         Ok(())
     }
 }
+pub fn command_digest(command: &CheckCommand) -> Result<String> {
+    Ok(evidence::sha256(&serde_json::to_vec(command)?))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VerificationStart {
