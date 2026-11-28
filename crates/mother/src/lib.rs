@@ -5,6 +5,7 @@ pub mod config;
 pub mod continuity;
 mod evidence;
 pub mod github;
+pub mod integration;
 pub mod mcp;
 pub mod personas;
 pub mod protocol;

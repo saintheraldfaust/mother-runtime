@@ -145,6 +145,8 @@ pub(super) fn start(
     input: &VerificationStart,
 ) -> Result<Value> {
     input.command.validate()?;
+    let worker = workers::execution(tx, &input.execution_id)?;
+    super::integration::guard(tx, worker["project_id"].as_str().unwrap())?;
     if input.supervisor_pid < 2 {
         return Err(Error::Invalid(
             "supervisor PID must be greater than one".into(),
@@ -682,7 +684,7 @@ mod tests {
         let checked = finish_check(dir.path(), &mut store, &run);
         store
             .connection
-            .execute_batch("DROP TABLE output_reviews; PRAGMA user_version=12;")
+            .execute_batch("DROP TABLE integration_events; DROP TABLE integrations; DROP TABLE output_reviews; PRAGMA user_version=12;")
             .unwrap();
         drop(store);
         let mut upgraded = Store::open(dir.path()).unwrap();
@@ -705,7 +707,7 @@ mod tests {
                 .connection
                 .pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
                 .unwrap(),
-            13
+            crate::store::SCHEMA_VERSION
         );
     }
 }

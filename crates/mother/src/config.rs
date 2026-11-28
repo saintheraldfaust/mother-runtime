@@ -219,6 +219,9 @@ pub fn initialize(dir: &Path) -> Result<()> {
     }
     Config::load(dir)?;
     crate::store::Store::open(dir)?;
+    // A concurrent fork can briefly inherit the descriptor before exec. Release
+    // the completed initialization lock explicitly rather than waiting on its copies.
+    fs2::FileExt::unlock(&_lock)?;
     Ok(())
 }
 

@@ -226,6 +226,11 @@ struct WorkerExecutionsPage {
 }
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct IntegrationId {
+    integration_id: String,
+}
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct ReviewId {
     review_id: String,
 }
@@ -445,6 +450,16 @@ fn tools() -> Vec<Tool> {
         tool::<WorkerExecutionId>(
             "mother_worker_execution_get",
             "Read one worker lease, its workspace, process, bounded artifact evidence, revision, expiry, task state and explicit limits.",
+            true,
+        ),
+        tool::<IntegrationId>(
+            "mother_integration_get",
+            "Read a durable file integration, lifecycle history and project result freshness. No application, recovery or completion capability is exposed.",
+            true,
+        ),
+        tool::<ReviewPage>(
+            "mother_integrations_list",
+            "List local project integration records. Collection freshness is not rechecked; no private file images are exposed.",
             true,
         ),
         tool::<ReviewId>(
@@ -844,6 +859,27 @@ impl ServerHandler for Bridge {
                 (
                     Operation::WorkerExecutionGet {
                         execution_id: p.execution_id,
+                    },
+                    None,
+                )
+            }
+            "mother_integration_get" => {
+                let p: IntegrationId = parse(args)?;
+                (
+                    Operation::IntegrationGet {
+                        integration_id: p.integration_id,
+                    },
+                    None,
+                )
+            }
+            "mother_integrations_list" => {
+                let p: ReviewPage = parse(args)?;
+                (
+                    Operation::IntegrationsList {
+                        project_id: p.project_id,
+                        task_id: p.task_id,
+                        after: p.after,
+                        limit: p.limit,
                     },
                     None,
                 )

@@ -200,6 +200,35 @@ pub enum Operation {
         after: u64,
         limit: u32,
     },
+    IntegrationPreview {
+        execution_id: String,
+    },
+    IntegrationPrepare {
+        execution_id: String,
+        expected_plan_digest: String,
+    },
+    IntegrationBegin {
+        integration_id: String,
+        expected_revision: u64,
+    },
+    IntegrationApply {
+        integration_id: String,
+        expected_revision: u64,
+        rollback: bool,
+    },
+    IntegrationComplete {
+        integration_id: String,
+        expected_revision: u64,
+    },
+    IntegrationGet {
+        integration_id: String,
+    },
+    IntegrationsList {
+        project_id: Option<String>,
+        task_id: Option<String>,
+        after: u64,
+        limit: u32,
+    },
     WorkerRecover,
 }
 
@@ -234,6 +263,10 @@ impl Operation {
                 | Self::VerificationFinish(_)
                 | Self::VerificationAbandon(_)
                 | Self::ReviewRecord(_)
+                | Self::IntegrationPrepare { .. }
+                | Self::IntegrationBegin { .. }
+                | Self::IntegrationApply { .. }
+                | Self::IntegrationComplete { .. }
                 | Self::WorkerRecover
         )
     }

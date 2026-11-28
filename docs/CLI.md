@@ -157,3 +157,11 @@ and revision bindings. `reviews record` submits an explicit criterion decision w
 a reason and those expected bindings. `reviews inspect --review ID` rechecks
 freshness; `reviews list [--task ID] [--project ID]` reads paginated history. See
 [output assessments](REVIEWS.md) for the complete recording command and trust scope.
+
+
+`integrations preview --execution ID` returns the destination, changed paths and
+plan digest. `integrations apply --execution ID --expected-plan-digest DIGEST`
+prepares and applies reviewed output as unstaged changes. `integrations inspect`,
+`list`, `recover` and `complete` expose history, explicit recovery and gated task
+completion. Use a stable `--request-id` for uncertain mutations. See
+[integration commands and recovery](INTEGRATION.md).

@@ -67,8 +67,8 @@ receive every stored project context item or persona policy.
 
 Workers shows process status, usage metadata, the retained worktree and observed
 files, including artifacts discovered after the agent chooses its paths. A successful run leaves its task `awaiting_input`. Inspect and integrate
-changes separately; the TUI does not merge output or certify tests, reviews or
-software correctness.
+changes separately. After checks and explicit assessments, i can apply reviewed
+files as unstaged edits; it does not certify software correctness.
 
 To stop a running worker launched by this dashboard session, select it in Workers
 and press **s**, then confirm. The dashboard signals its owned supervisor child;
@@ -96,16 +96,19 @@ execution. The runtime also remains running.
 | s | Stop an owned worker or cancel an owned check, depending on the view |
 | v | Discover and review checks for retained worker output |
 | e | Assess a criterion against retained output and current check evidence |
+| i | Preview and apply assessed output as unstaged project changes |
+| c (Integrations) | Confirm evidence-gated task completion |
+| u (Integrations) | Resume or roll back an interrupted integration |
 | Ctrl-O (task form) | Show / hide advanced file constraints and dependency fields |
 | Tab / Right, Shift-Tab / Left | Next / previous view |
-| 1–9 | Select a view (8 opens Checks; 9 opens Reviews) |
+| 1–9, 0 | Select a view (8 Checks; 9 Reviews; 0 Integrations) |
 | Up / Down | Select a record |
 | j / k | Scroll details |
 | p | Cycle projects |
 | q / Esc / Ctrl-C | Open the quit confirmation |
 
 Views show project overview, tasks, workers, personas, handoff metadata, global
-GitHub account metadata, activity, command checks and output assessments. Task details include the selected task's
+GitHub account metadata, activity, command checks, output assessments and integration records. Task details include the selected task's
 objective. Lists follow service cursors up to 1,000 records per collection.
 
 Reads and mutations run outside the terminal event loop. The TUI uses canonical
@@ -117,7 +120,7 @@ authentication values are not shown.
 
 `motherctl ui --once` prints one live overview without a TTY or mutation controls.
 
-Behavioral criteria remain unverified until appropriate verification is implemented.
+Arbitrary behavioral criteria are not automatically verified.
 Worker output and discovered file hashes do not satisfy them automatically. A task
 with no file constraints cannot complete through an empty file-evidence check.
 
@@ -157,3 +160,14 @@ passing check and give an explicit reason. Rejecting can omit check evidence.
 Ctrl-S records a revision/source-bound local operator decision. **Reviews (9)**
 shows decisions, replacements and freshness. Recording an assessment does not
 complete the task or integrate files. See [output assessments](REVIEWS.md).
+
+
+## Integrate and complete
+
+Press **i** to review the destination and file changes, then Enter or Ctrl-S to
+apply them. **Integrations (0)** shows durable status/history and result freshness.
+Files remain unstaged. **c** explicitly completes an applied task after rechecking
+current assessments, command evidence, source, target and optional file constraints.
+Independent-review gates remain enforced. **u** opens recovery for unfinished
+operations. See [integration and recovery](INTEGRATION.md) for preconditions,
+conflict handling and journal limits.

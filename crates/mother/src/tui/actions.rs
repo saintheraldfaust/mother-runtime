@@ -32,6 +32,18 @@ pub(super) enum Action {
     Stop {
         worker_label: String,
     },
+    DiscoverIntegration {
+        execution_id: String,
+    },
+    Integrate {
+        execution_id: String,
+        digest: String,
+    },
+    RecoverIntegration {
+        integration_id: String,
+        revision: u64,
+        rollback: bool,
+    },
     DiscoverReview {
         execution_id: String,
     },
@@ -63,6 +75,8 @@ pub(super) struct Effect {
     pub show_checks: bool,
     pub review_plan: Option<Value>,
     pub show_reviews: bool,
+    pub integration_plan: Option<Value>,
+    pub show_integrations: bool,
 }
 
 pub(super) struct Feedback {
@@ -108,6 +122,7 @@ fn response_effect(operation: &Operation, value: Value) -> Effect {
             task_id: value["id"].as_str().map(str::to_owned),
             ..Default::default()
         },
+        Operation::IntegrationComplete {..}=>Effect{message:"Task completed with local assessment, current checks and observed project integration. No Git commit or human approval is implied.".into(),show_integrations:true,..Default::default()},
         Operation::ReviewRecord(_) => Effect { message: "Criterion assessment recorded. Task completion and project integration remain separate.".into(), show_reviews: true, ..Default::default() },
         _ => Effect {
             message: "State updated.".into(),
@@ -259,6 +274,113 @@ async fn apply(dir: &Path, command: &CommandRequest, jobs: &mut Vec<Job>) -> Res
                 stopping: false,
             });
             Ok(Effect {message:"Codex supervisor started. Watch Tasks and Workers for the canonical execution state.".into(),task_id:Some(task_id.clone()),..Default::default()})
+        }
+        Action::DiscoverIntegration { execution_id } => {
+            let plan = call(
+                dir,
+                Operation::IntegrationPreview {
+                    execution_id: execution_id.clone(),
+                },
+            )
+            .await?;
+            Ok(Effect {
+                message: "Review the integration files and destination before applying.".into(),
+                integration_plan: Some(plan),
+                ..Default::default()
+            })
+        }
+        Action::Integrate {
+            execution_id,
+            digest,
+        } => {
+            let prepared = integration_call(
+                dir,
+                &command.id,
+                "prepare",
+                Operation::IntegrationPrepare {
+                    execution_id: execution_id.clone(),
+                    expected_plan_digest: digest.clone(),
+                },
+            )
+            .await?;
+            let id = prepared["id"].as_str().unwrap().to_owned();
+            let begun = integration_call(
+                dir,
+                &command.id,
+                "begin",
+                Operation::IntegrationBegin {
+                    integration_id: id.clone(),
+                    expected_revision: 1,
+                },
+            )
+            .await?;
+            let applied = integration_call(
+                dir,
+                &command.id,
+                "apply",
+                Operation::IntegrationApply {
+                    integration_id: id,
+                    expected_revision: begun["revision"].as_u64().unwrap(),
+                    rollback: false,
+                },
+            )
+            .await?;
+            Ok(Effect {
+                message: format!(
+                    "Integration {}. Files are unstaged; completion is a separate action.",
+                    applied["status"]
+                ),
+                show_integrations: true,
+                ..Default::default()
+            })
+        }
+        Action::RecoverIntegration {
+            integration_id,
+            revision,
+            rollback,
+        } => {
+            let value = call(
+                dir,
+                Operation::IntegrationGet {
+                    integration_id: integration_id.clone(),
+                },
+            )
+            .await?;
+            let revision = if !rollback && value["status"] == "prepared" {
+                integration_call(
+                    dir,
+                    &command.id,
+                    "begin",
+                    Operation::IntegrationBegin {
+                        integration_id: integration_id.clone(),
+                        expected_revision: *revision,
+                    },
+                )
+                .await?["revision"]
+                    .as_u64()
+                    .unwrap()
+            } else {
+                *revision
+            };
+            let result = integration_call(
+                dir,
+                &command.id,
+                "recover",
+                Operation::IntegrationApply {
+                    integration_id: integration_id.clone(),
+                    expected_revision: revision,
+                    rollback: *rollback,
+                },
+            )
+            .await?;
+            Ok(Effect {
+                message: format!(
+                    "Integration {}. Conflicting destination edits are preserved.",
+                    result["status"]
+                ),
+                show_integrations: true,
+                ..Default::default()
+            })
         }
         Action::DiscoverReview { execution_id } => {
             let plan = call(
@@ -481,6 +603,23 @@ pub(super) async fn serve(
     }
     // Dropping Child handles does not kill processes. Supervisors have separate process groups
     // and private file output, so explicit dashboard detachment leaves them operational.
+}
+
+async fn integration_call(
+    dir: &Path,
+    key: &str,
+    step: &str,
+    operation: Operation,
+) -> Result<Value> {
+    call_request(
+        dir,
+        &Request {
+            version: PROTOCOL_VERSION,
+            request_id: format!("{key}/{step}"),
+            operation,
+        },
+    )
+    .await
 }
 
 #[cfg(test)]

@@ -84,7 +84,9 @@ project check discovery, owner-run process execution and read-only MCP access ar
 implemented and tested. The TUI now exposes command review, check execution, cancellation and source-freshness results.
 Criterion-level local operator assessments now bind explicit decisions and reasons
 to current command evidence, task/worker revisions and covered source. They preserve
-replacements and expose freshness through CLI, MCP reads and the TUI. Next add safe
-integration of reviewed worktree changes into the project repository and reconcile
-task completion without treating these assessments as authenticated human approval.
+replacements and expose freshness through CLI, MCP reads and the TUI. Reviewed output can now be applied as unstaged project files through a durable
+private journal, with conflict refusal, explicit recovery and evidence-gated local
+task completion. Next exercise the real VS Code landing-page workflow, then extend
+post-integration verification and independently authenticated review without treating
+local assessments as human approval.
 Passing a command does not satisfy natural-language criteria or approve a task.

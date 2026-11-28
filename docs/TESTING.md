@@ -9,7 +9,7 @@ cargo test --workspace --locked
 cargo deny --locked check
 ```
 
-The current suite passes 62 unit tests and twenty-six process integration tests.
+The current suite passes 68 unit tests and twenty-seven process integration tests.
 Tests use temporary local directories and never touch real account credentials,
 remotes, or the default `~/.mother` installation.
 
@@ -178,7 +178,7 @@ this milestone's hosted results must be checked after publication.
 
 New regression cases cover task-form project binding and retry keys, multiline and
 Unicode editing, stale launch rejection before lease acquisition, and graceful
-SIGTERM termination with durable killed/failed state. The updated workspace suite passes all 88 tests.
+SIGTERM termination with durable killed/failed state. The updated workspace suite passes all 95 tests.
 
 A scripted PTY exercise passed project registration, task creation, readiness,
 empty-HEAD rejection without a lease, retry after an initial commit, fake Codex
@@ -231,4 +231,18 @@ staleness; no MCP assessment-write tool is available. The scripted PTY flow reco
 objective and behavioral-criterion decisions with explicit reasons, observes aggregate
 acceptance without task completion, then detects stale assessments after an edit.
 These fixtures do not certify natural-language correctness, browser behavior or
-human identity. The current suite totals 88 tests.
+human identity. The current suite totals 95 tests.
+
+
+Integration tests apply actual file additions, modifications, deletions and executable
+changes while preserving HEAD/index and restrictive permissions. They cover dirty
+checkout/source conflicts, reservation guards, prepared cancellation, partial-write
+restart recovery, divergent edit refusal, rollback preserving unrelated edits, final
+audit failure with a durable applying journal, explicit completion, stale target and
+independent-review gate refusal, and exact retry. A CLI/MCP process test runs an actual
+local check, integrates mock-worker output, restarts and completes explicitly. A
+scripted PTY flow performs filename-free intake, fixture coding, real command checks,
+criterion assessments, preview without writes, unstaged integration and separate task
+completion. No new model call or browser correctness is inferred. Fixed read-only Git
+inspection also exposed an initialization lock handoff race with concurrent forks;
+initialization now explicitly unlocks its completed phase before returning.

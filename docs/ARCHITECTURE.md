@@ -144,3 +144,12 @@ records. They reference task/worker revisions, a bounded source digest, current
 passing checks and explicit operator reasoning. Replacement requires the expected
 predecessor; creation, project revision, audit and retry cache are transactional.
 CLI and TUI submit through IPC; MCP exposes reads only. See [assessments](REVIEWS.md).
+
+
+Integration uses the canonical service for private image retention, bounded target
+file application and lifecycle writes. Fixed read-only Git inspections establish
+base/checkout preconditions; no Git index/ref writes are performed. Prepared and
+applying are separate durable commits before filesystem mutation. Partial writes
+remain recoverable because the journal survives a rolled-back final SQLite audit.
+Explicit completion records integrated evidence and task state transactionally;
+clients do not become database writers. See [integration](INTEGRATION.md).

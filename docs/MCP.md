@@ -246,3 +246,12 @@ its collection reads do not recheck freshness. These records are explicit local
 operator assessments with criterion/check references and supersession provenance,
 not authenticated human approvals or independent reviews. There is no MCP review
 mutation tool. See [output assessments](REVIEWS.md).
+
+
+## Integration reads
+
+`mother_integration_get` accepts `integration_id` and returns the stored plan,
+lifecycle history and project-result freshness. `mother_integrations_list` accepts
+optional `project_id`, `task_id`, `after` and `limit`; freshness is not rechecked in
+collection reads. Private before/after images are not exposed. No application,
+recovery or completion tool is exposed. See [integration](INTEGRATION.md).

@@ -94,6 +94,7 @@ pub(super) fn record(
         ));
     }
     let plan = preview(tx, dir, &input.execution_id)?;
+    super::integration::guard(tx, plan["project_id"].as_str().unwrap())?;
     if plan["task_revision"].as_u64() != Some(input.expected_task_revision)
         || plan["worker_revision"].as_u64() != Some(input.expected_worker_revision)
         || plan["snapshot"]["digest"] != input.expected_snapshot

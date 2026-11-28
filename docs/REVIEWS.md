@@ -84,5 +84,6 @@ can make an assessment stale or unavailable. The bounded snapshot exclusions and
 point-in-time limits are the same as [command verification](VERIFICATION.md);
 dependency changes and host tooling are not fingerprinted.
 
-Integration of reviewed worktree changes, task-completion reconciliation, mandatory
-reviewer authentication, independent review and browser certification remain pending.
+[Reviewed integration](INTEGRATION.md) applies assessed files and provides a separate
+evidence-gated completion action. Recording an assessment still preserves task state.
+Mandatory reviewer authentication, independent review and browser certification remain pending.

@@ -1,15 +1,15 @@
 format_version = 1
 updated_on = "2026-11-29"
 directive = "MOTHER.md"
-milestone = "Criterion-level output assessments bound to current check evidence, source and revisions, with immutable replacements, CLI/TUI recording and read-only MCP access"
-next_objective = "Safely integrate assessed worktree output into the project repository and reconcile task completion with current evidence"
+milestone = "Reviewed unstaged file integration with durable private image journals, conflict/recovery guards, CLI/TUI controls, MCP reads and explicit evidence-gated local task completion"
+next_objective = "Exercise the real VS Code landing-page workflow and extend post-integration verification and authenticated independent review"
 
 [implemented]
 cargo_workspace = true
 motherctl_cli = true
 strict_versioned_toml = true
 structured_errors_and_logging = true
-sqlite_migrations_v1_through_v13 = true
+sqlite_migrations_v1_through_v14 = true
 host_tracked_task_contracts = true
 explicit_task_state_machine = true
 immutable_task_checkpoints_and_transition_history = true
@@ -81,6 +81,11 @@ revision_bound_output_assessments = true
 immutable_criterion_review_replacements = true
 tui_criterion_assessments_and_freshness = true
 read_only_review_mcp_tools = true
+reviewed_unstaged_project_integration = true
+private_before_after_image_journal = true
+explicit_partial_integration_recovery = true
+evidence_gated_local_integration_completion = true
+tui_integration_recovery_and_completion = true
 outcome_driven_task_intake = true
 optional_file_constraints = true
 discovered_worker_artifacts = true
@@ -94,11 +99,11 @@ provider_repository_mutation_claim = "not_guaranteed"
 provider_credentials_host_managed = true
 
 [verification]
-scope = "62 unit and 26 process tests; scripted TUI criterion/check workflow, CLI/MCP restart reads and schema-12 upgrade verified; real VS Code/browser workflow remains pending"
+scope = "68 unit and 27 process tests; scripted terminal intake/check/assessment/integration/completion, CLI/MCP restart reads and partial-write recovery verified; real VS Code/browser workflow remains pending"
 platform = "macOS"
 rustc = "1.97.1"
-unit_tests = 62
-process_integration_tests = 26
+unit_tests = 68
+process_integration_tests = 27
 format_check_passed = true
 strict_clippy_passed = true
 workspace_tests_passed = true
@@ -206,14 +211,14 @@ not_implemented = [
 [remaining]
 phase_2 = ["Login-time lifecycle/launchd integration", "Additional domain entities as vertical slices require"]
 phase_3 = ["Interactive Codex/Claude Code/Copilot session certification", "Persona change notification/refresh certification", "Per-operation typed result schemas beyond the response envelope"]
-phase_4 = ["Persona/policy/repository-base scopes in execution snapshots", "Authenticated reviewer identity and task-completion reconciliation", "Decision deprecation and unresolved-conflict handling", "Handoff execution ownership/leases separate from readable history"]
-phase_7_execution = ["Optional OpenCode real-provider certification (deferred; owner uses Codex)", "Sandbox isolation and cancellation across hosts", "Command/review evidence integration and task-completion reconciliation", "Automatic retry and independent review gates"]
-later = ["Credential broker and GitHub write/repository scopes", "Real GitHub account certification", "Mandatory authenticated persona assertions", "Identity-safe Git operations and credential brokering", "GitHub workflow with independent review", "Safe integration of assessed worktree output and authenticated approval controls", "Backups/exports/retention", "Competitive analysis before optional features", "Release preparation"]
+phase_4 = ["Persona/policy/repository-base scopes in execution snapshots", "Authenticated reviewer identity and independent-review completion gates", "Decision deprecation and unresolved-conflict handling", "Handoff execution ownership/leases separate from readable history"]
+phase_7_execution = ["Optional OpenCode real-provider certification (deferred; owner uses Codex)", "Sandbox isolation and cancellation across hosts", "Post-integration verification and independently authenticated review", "Automatic retry and independent review gates"]
+later = ["Credential broker and GitHub write/repository scopes", "Real GitHub account certification", "Mandatory authenticated persona assertions", "Identity-safe Git operations and credential brokering", "GitHub workflow with independent review", "Authenticated approval controls and branch reconciliation", "Backups/exports/retention", "Competitive analysis before optional features", "Release preparation"]
 
 [limitations]
 trust_boundary = "Same OS user; all current clients have local operator authority"
 context_trust = "Submitted summaries, objectives, labels, tests and references remain unverified; task file observations alone are runtime-generated"
-task_completion = "Explicit file-only contracts retain local file verification; objective-only or behavioral tasks cannot complete without appropriate verified evidence; command runner and local operator assessments exist, while task integration, independent review and authenticated human approval remain pending"
+task_completion = "Explicit file-only contracts retain local file verification; objective-only or behavioral tasks cannot complete without appropriate verified evidence; command runner and local operator assessments exist, while reviewed integration and explicit local completion are implemented; independent review and authenticated human approval remain pending"
 file_observations = "Point-in-time individual files, not an atomic filesystem snapshot or hostile same-UID sandbox"
 handoff_resume = "Local operator coordination claim only; no execution, authority grant, lease, or reassignment"
 worker_leases = "Coordination metadata only; not an OS lock, sandbox, identity proof or write authorization; only the owner-run CLI supervises mock, Codex or optional OpenCode processes"
@@ -361,3 +366,27 @@ behavioral_correctness_automatically_verified = false
 project_integration = false
 task_auto_completion = false
 real_provider_calls_for_this_step = false
+
+[reviewed_integration_2026_11_29]
+private_before_after_images = true
+prepared_and_applying_committed_before_file_writes = true
+reviewed_plan_digest_binding = true
+original_git_base_and_clean_project_required = true
+project_pending_operation_guards = true
+unstaged_file_add_modify_delete_and_executable_modes = true
+existing_restrictive_permissions_preserved = true
+git_head_and_index_preserved = true
+partial_write_resume_and_rollback = true
+divergent_destination_edits_refused = true
+unrelated_edits_preserved_on_rollback = true
+explicit_completion_rechecks_current_evidence = true
+independent_review_gate_remains_blocked = true
+cli_tui_and_read_only_mcp = true
+scripted_terminal_workflow_verified = true
+workspace_tests_passed = 95
+initialization_lock_handoff_fixed = true
+new_real_model_calls = false
+browser_correctness_verified = false
+filesystem_and_sqlite_atomic_together = false
+branch_reconciliation = false
+finalized_integration_rollback = false

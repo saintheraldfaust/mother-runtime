@@ -396,7 +396,7 @@ async fn mcp_shared_state_scenario() {
         rmcp::model::ProtocolVersion::V_2025_11_25
     );
     let tools = a.list_all_tools().await.unwrap();
-    assert_eq!(tools.len(), 37);
+    assert_eq!(tools.len(), 39);
     assert!(tools.iter().all(|t| t.output_schema.is_some()));
     let write_tool = tools
         .iter()
@@ -3294,6 +3294,154 @@ async fn output_reviews_persist_cli_assessments_and_read_only_mcp_freshness() {
     assert_eq!(
         success(&dir, &["tasks", "inspect", "--task", &task])["result"]["state"],
         "awaiting_input"
+    );
+    restarted.stop();
+}
+
+#[tokio::test]
+async fn assessed_output_integrates_with_cli_retries_mcp_reads_and_explicit_completion() {
+    let temp = directory();
+    let dir = temp.path().join("data");
+    success(&dir, &["init"]);
+    let mut runtime = Runtime::start(&dir);
+    let repo = temp.path().join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    git_repository(&repo);
+    let project = success(
+        &dir,
+        &[
+            "projects",
+            "attach",
+            "--name",
+            "Integration process",
+            "--repository",
+            repo.to_str().unwrap(),
+        ],
+    );
+    let task = create_ready_task(
+        &dir,
+        temp.path(),
+        project["result"]["id"].as_str().unwrap(),
+        "Integrated output",
+    );
+    let worker = success(
+        &dir,
+        &[
+            "workers",
+            "run",
+            "--task",
+            &task,
+            "--worker-label",
+            "integration-fixture",
+        ],
+    );
+    let execution = worker["result"]["id"].as_str().unwrap();
+    let checked = success(
+        &dir,
+        &[
+            "checks",
+            "run",
+            "--execution",
+            execution,
+            "--",
+            "/bin/sh",
+            "-c",
+            "test -s worker-output.txt",
+        ],
+    );
+    let check = checked["result"]["id"].as_str().unwrap();
+    let plan = success(&dir, &["reviews", "preview", "--execution", execution]);
+    let plan = &plan["result"];
+    let tr = plan["task_revision"].to_string();
+    let wr = plan["worker_revision"].to_string();
+    success(
+        &dir,
+        &[
+            "reviews",
+            "record",
+            "--execution",
+            execution,
+            "--criterion",
+            "0",
+            "--decision",
+            "accept",
+            "--reason",
+            "Fixture inspection of actual mock artifact; command verified its presence.",
+            "--check",
+            check,
+            "--expected-task-revision",
+            &tr,
+            "--expected-worker-revision",
+            &wr,
+            "--expected-snapshot",
+            plan["snapshot"]["digest"].as_str().unwrap(),
+        ],
+    );
+    let preview = success(&dir, &["integrations", "preview", "--execution", execution]);
+    assert!(!repo.join("worker-output.txt").exists());
+    let args = [
+        "--request-id",
+        "integration-process-retry",
+        "integrations",
+        "apply",
+        "--execution",
+        execution,
+        "--expected-plan-digest",
+        preview["result"]["plan_digest"].as_str().unwrap(),
+    ];
+    let applied = success(&dir, &args);
+    let id = applied["result"]["id"].as_str().unwrap();
+    assert_eq!(applied["result"]["status"], "applied");
+    assert_eq!(success(&dir, &args), applied);
+    assert!(repo.join("worker-output.txt").exists());
+    assert_eq!(
+        success(&dir, &["tasks", "inspect", "--task", &task])["result"]["state"],
+        "awaiting_input"
+    );
+    let client = mcp_client(&dir, true).await;
+    let read = tool(
+        &client,
+        "mother_integration_get",
+        serde_json::json!({"integration_id":id}),
+    )
+    .await
+    .structured_content
+    .unwrap();
+    assert_eq!(read["result"]["project_result_current"], true);
+    let unknown = client
+        .call_tool(
+            rmcp::model::CallToolRequestParams::new("mother_integration_apply")
+                .with_arguments(serde_json::Map::new()),
+        )
+        .await;
+    assert!(unknown.is_err() || unknown.unwrap().is_error == Some(true));
+    client.cancel().await.unwrap();
+    runtime.stop();
+    drop(runtime);
+    let mut restarted = Runtime::start(&dir);
+    assert_eq!(success(&dir, &args), applied);
+    let done = success(
+        &dir,
+        &[
+            "--request-id",
+            "completion-retry",
+            "integrations",
+            "complete",
+            "--integration",
+            id,
+            "--expected-revision",
+            "3",
+        ],
+    );
+    assert_eq!(done["result"]["status"], "completed");
+    assert_eq!(done["result"]["task"]["state"], "completed");
+    assert_eq!(
+        done["result"]["task"]["completion_evidence"]["human_approval_verified"],
+        false
+    );
+    assert_eq!(
+        success(&dir, &["integrations", "inspect", "--integration", id])["result"]["project_result_current"],
+        true
     );
     restarted.stop();
 }

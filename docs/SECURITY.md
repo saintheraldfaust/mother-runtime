@@ -255,3 +255,15 @@ assessments, so these do not establish human identity, independent review, softw
 correctness or permission to integrate code. MCP exposes reads only. Historical
 acceptances can become stale and never automatically complete tasks. See
 [output assessment limits](REVIEWS.md).
+
+
+Local integration writes only paths derived from current assessed worker changes,
+with reviewed plan digests, private before/after images, original-base/clean-project
+checks and project-level guards. Anchored no-follow file operations reject linked
+or special inputs, protected paths and detected destination divergence. Replacements
+preserve existing read/write permission bits and new files avoid group/other write
+permissions. A prepared journal is committed before applying starts; interrupted
+writes require explicit recovery. Filesystem writes and SQLite commits are not atomic
+together. This remains a same-UID cooperative boundary, not hostile-process isolation.
+Completion requires a separate explicit operation and does not satisfy an independent
+review or authenticated approval gate. See [integration limits](INTEGRATION.md).

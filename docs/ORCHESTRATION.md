@@ -358,3 +358,11 @@ verification. Worker output still requires inspection and never completes a task
 [Output assessments](REVIEWS.md) bind local operator decisions about the objective
 and textual acceptance criteria to current retained output and command evidence.
 They preserve task state; completion and worktree integration remain separate.
+
+
+[Reviewed integration](INTEGRATION.md) adds a dedicated, explicit completion path
+from awaiting_input. It requires an applied journal record, current original
+assessments/checks/source, matching project content/HEAD/index, completed dependencies
+and satisfied optional file constraints. Independent-review gates stay blocked.
+The generic transition table above is unchanged; integration completion records its
+own evidence-bound transition and does not authenticate a human or certify behavior.

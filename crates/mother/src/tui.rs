@@ -24,7 +24,7 @@ use std::{
 };
 use tokio::sync::{mpsc, watch};
 
-const TABS: [&str; 9] = [
+const TABS: [&str; 10] = [
     "Overview",
     "Tasks",
     "Workers",
@@ -34,6 +34,7 @@ const TABS: [&str; 9] = [
     "Activity",
     "Checks",
     "Reviews",
+    "Integrations",
 ];
 const PAGE_CAP: usize = 1000;
 
@@ -52,6 +53,8 @@ struct Snapshot {
     check_detail: Value,
     reviews: Vec<Value>,
     review_detail: Value,
+    integrations: Vec<Value>,
+    integration_detail: Value,
     project: usize,
     error: Option<String>,
     refreshed: String,
@@ -64,6 +67,7 @@ struct Selection {
     task_id: Option<String>,
     verification_id: Option<String>,
     review_id: Option<String>,
+    integration_id: Option<String>,
 }
 
 async fn call(dir: &Path, operation: Operation) -> Result<Value> {
@@ -230,6 +234,28 @@ async fn snapshot(dir: &Path, selection: &Selection) -> Result<Snapshot> {
             dir,
             Operation::ReviewGet {
                 review_id: review_id.clone(),
+            },
+        )
+        .await?;
+    }
+    data.integrations = pages(dir, |after| Operation::IntegrationsList {
+        project_id: id.clone(),
+        task_id: None,
+        after,
+        limit: 100,
+    })
+    .await?;
+    data.integrations.reverse();
+    if let Some(integration_id) = &selection.integration_id
+        && data
+            .integrations
+            .iter()
+            .any(|r| r["id"].as_str() == Some(integration_id.as_str()))
+    {
+        data.integration_detail = call(
+            dir,
+            Operation::IntegrationGet {
+                integration_id: integration_id.clone(),
             },
         )
         .await?;
@@ -417,6 +443,7 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
         6 => &data.activity,
         7 => &data.checks,
         8 => &data.reviews,
+        9 => &data.integrations,
         _ => &data.projects,
     };
     if tab == 0 {
@@ -450,7 +477,7 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
             Line::raw("Start Codex from Tasks. Inspect retained output in Workers."),
             Line::raw(""),
             Line::raw(
-                "a Project · n Task · t Ready · r Codex · v Check · e Assess · s Stop owned run",
+                "a Project · n Task · t Ready · r Codex · v Check · e Assess · i Integrate · s Stop owned run",
             ),
         ];
         if let Some(worker) = data.workers.first() {
@@ -490,6 +517,7 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
                     3 => format!("{}  {}", field(item, "name"), field(item, "status")),
                     4 => format!("{}  {}", field(item, "id"), field(item, "created_at")),
                     5 => format!("{}  {}", field(item, "login"), field(item, "status")),
+                    9 => format!("{} · {}", field(item, "status"), field(item, "id")),
                     8 => format!(
                         "{} · criterion {}",
                         field(item, "decision"),
@@ -533,6 +561,9 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
         }
         if tab == 8 && data.review_detail["id"] == item["id"] && !item.is_null() {
             item = data.review_detail.clone();
+        }
+        if tab == 9 && data.integration_detail["id"] == item["id"] && !item.is_null() {
+            item = data.integration_detail.clone();
         }
         let mut lines = if item.is_null() {
             vec![
@@ -608,7 +639,7 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
         format!(" {} · q quit", clean(error))
     } else {
         format!(
-            " a project  n task  t ready  r run  v check  e assess  s stop  p switch  q quit | {}",
+            " a project  n task  t ready  r run  v check  e assess  i integrate  c complete  s stop  p switch  q quit | {}",
             data.refreshed
         )
     };
@@ -728,6 +759,15 @@ fn interactive(
                         tab = 1;
                         scroll = 0;
                     }
+                    if effect.show_integrations {
+                        tab = 9;
+                        selected = 0;
+                        scroll = 0;
+                    }
+                    if let Some(preview) = effect.integration_plan {
+                        form = Some(Form::integration(preview));
+                        continue;
+                    }
                     if effect.show_reviews {
                         tab = 8;
                         selected = 0;
@@ -771,6 +811,7 @@ fn interactive(
                 task_id: None,
                 verification_id: None,
                 review_id: None,
+                integration_id: None,
             });
         }
         if tab == 1
@@ -807,10 +848,20 @@ fn interactive(
         } else {
             None
         };
+        let viewed_integration = if tab == 9 {
+            data.integrations
+                .get(selected)
+                .and_then(|r| r["id"].as_str())
+                .map(str::to_owned)
+        } else {
+            None
+        };
         project_tx.send_if_modified(|selection| {
             let changed = selection.verification_id != viewed_check
                 || selection.task_id != viewed_task
-                || selection.review_id != viewed_review;
+                || selection.review_id != viewed_review
+                || selection.integration_id != viewed_integration;
+            selection.integration_id = viewed_integration;
             selection.review_id = viewed_review;
             selection.verification_id = viewed_check;
             selection.task_id = viewed_task;
@@ -885,7 +936,10 @@ fn interactive(
         if key.kind != KeyEventKind::Press {
             continue;
         }
-        let opening_action = matches!(key.code, KeyCode::Char('a' | 'n' | 't' | 'r' | 'v' | 'e'));
+        let opening_action = matches!(
+            key.code,
+            KeyCode::Char('a' | 'n' | 't' | 'r' | 'v' | 'e' | 'i' | 'c' | 'u')
+        );
         if opening_action && data.error.is_some() {
             notice = "Runtime is unavailable; wait for reconnection before changing state.".into();
             continue;
@@ -932,7 +986,20 @@ fn interactive(
                     notice = "Select a task in Tasks first.".into();
                 }
             }
-            KeyCode::Char(key @ ('v' | 'e')) => {
+            KeyCode::Char('c' | 'u') if tab == 9 => {
+                if let Some(value) = data.integrations.get(selected) {
+                    let id = field(value, "id");
+                    let revision = value["revision"].as_u64().unwrap();
+                    form = Some(if key.code == KeyCode::Char('c') {
+                        Form::complete_integration(id, revision)
+                    } else {
+                        Form::recover_integration(id, revision)
+                    });
+                } else {
+                    notice = "Select an integration first.".into();
+                }
+            }
+            KeyCode::Char(key @ ('v' | 'e' | 'i')) => {
                 let worker = if tab == 2 {
                     data.workers.get(selected)
                 } else if tab == 7 {
@@ -940,6 +1007,12 @@ fn interactive(
                         data.workers
                             .iter()
                             .find(|worker| worker["id"] == check["execution_id"])
+                    })
+                } else if tab == 9 {
+                    data.integrations.get(selected).and_then(|v| {
+                        data.workers
+                            .iter()
+                            .find(|worker| worker["id"] == v["execution_id"])
                     })
                 } else if tab == 8 {
                     data.reviews.get(selected).and_then(|review| {
@@ -958,7 +1031,11 @@ fn interactive(
                     let id = uuid::Uuid::new_v4().to_string();
                     let command = actions::CommandRequest {
                         id: id.clone(),
-                        action: if key == 'e' {
+                        action: if key == 'i' {
+                            actions::Action::DiscoverIntegration {
+                                execution_id: field(worker, "id"),
+                            }
+                        } else if key == 'e' {
                             actions::Action::DiscoverReview {
                                 execution_id: field(worker, "id"),
                             }
@@ -971,7 +1048,7 @@ fn interactive(
                     match command_tx.try_send(command) {
                         Ok(()) => {
                             let mut loading = Form::loading_checks(id);
-                            if key == 'e' {
+                            if key == 'e' || key == 'i' {
                                 loading.set_review_loading();
                             }
                             form = Some(loading);
@@ -1029,6 +1106,11 @@ fn interactive(
                 selected = 0;
                 scroll = 0;
             }
+            KeyCode::Char('0') => {
+                tab = 9;
+                selected = 0;
+                scroll = 0;
+            }
             KeyCode::Char(c @ '1'..='9') => {
                 tab = (c as usize) - ('1' as usize);
                 selected = 0;
@@ -1044,6 +1126,7 @@ fn interactive(
                     6 => data.activity.len(),
                     7 => data.checks.len(),
                     8 => data.reviews.len(),
+                    9 => data.integrations.len(),
                     _ => 0,
                 };
                 selected = (selected + 1).min(count.saturating_sub(1));
@@ -1067,6 +1150,7 @@ fn interactive(
                     task_id: None,
                     verification_id: None,
                     review_id: None,
+                    integration_id: None,
                 });
                 selected = 0;
                 scroll = 0;

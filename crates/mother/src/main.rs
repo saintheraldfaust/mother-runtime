@@ -74,6 +74,8 @@ enum Command {
     #[command(subcommand)]
     Reviews(Reviews),
     #[command(subcommand)]
+    Integrations(Integrations),
+    #[command(subcommand)]
     Projects(Projects),
     #[command(subcommand)]
     Context(Context),
@@ -95,6 +97,48 @@ enum Command {
     History {
         #[arg(long)]
         project: Option<String>,
+        #[arg(long, default_value_t = 0)]
+        after: u64,
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
+}
+
+#[derive(Subcommand)]
+enum Integrations {
+    Preview {
+        #[arg(long)]
+        execution: String,
+    },
+    Apply {
+        #[arg(long)]
+        execution: String,
+        #[arg(long)]
+        expected_plan_digest: String,
+    },
+    Recover {
+        #[arg(long)]
+        integration: String,
+        #[arg(long)]
+        expected_revision: u64,
+        #[arg(long)]
+        rollback: bool,
+    },
+    Complete {
+        #[arg(long)]
+        integration: String,
+        #[arg(long)]
+        expected_revision: u64,
+    },
+    Inspect {
+        #[arg(long)]
+        integration: String,
+    },
+    List {
+        #[arg(long)]
+        project: Option<String>,
+        #[arg(long)]
+        task: Option<String>,
         #[arg(long, default_value_t = 0)]
         after: u64,
         #[arg(long, default_value_t = 20)]
@@ -708,6 +752,140 @@ async fn run(cli: Cli) -> Result<bool> {
             mcp::serve(dir).await?;
             Ok(true)
         }
+        Command::Integrations(command) => match command {
+            Integrations::Apply {
+                execution,
+                expected_plan_digest,
+            } => {
+                let key = cli
+                    .request_id
+                    .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+                let prepared = integration_step(
+                    &dir,
+                    &format!("{key}/prepare"),
+                    Operation::IntegrationPrepare {
+                        execution_id: execution,
+                        expected_plan_digest,
+                    },
+                )
+                .await?;
+                let id = prepared["id"].as_str().unwrap().to_owned();
+                let begun = integration_step(
+                    &dir,
+                    &format!("{key}/begin"),
+                    Operation::IntegrationBegin {
+                        integration_id: id.clone(),
+                        expected_revision: 1,
+                    },
+                )
+                .await?;
+                let applied = integration_step(
+                    &dir,
+                    &format!("{key}/apply"),
+                    Operation::IntegrationApply {
+                        integration_id: id,
+                        expected_revision: begun["revision"].as_u64().unwrap(),
+                        rollback: false,
+                    },
+                )
+                .await?;
+                let ok = applied["status"] == "applied";
+                output(&serde_json::json!({"result":applied}), cli.json)?;
+                Ok(ok)
+            }
+            Integrations::Recover {
+                integration,
+                expected_revision,
+                rollback,
+            } => {
+                let key = cli
+                    .request_id
+                    .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+                let found = integration_step(
+                    &dir,
+                    &format!("{key}/inspect"),
+                    Operation::IntegrationGet {
+                        integration_id: integration.clone(),
+                    },
+                )
+                .await?;
+                let rev = if !rollback && found["status"] == "prepared" {
+                    let begun = integration_step(
+                        &dir,
+                        &format!("{key}/begin"),
+                        Operation::IntegrationBegin {
+                            integration_id: integration.clone(),
+                            expected_revision,
+                        },
+                    )
+                    .await?;
+                    begun["revision"].as_u64().unwrap()
+                } else {
+                    expected_revision
+                };
+                let result = integration_step(
+                    &dir,
+                    &format!("{key}/recover"),
+                    Operation::IntegrationApply {
+                        integration_id: integration,
+                        expected_revision: rev,
+                        rollback,
+                    },
+                )
+                .await?;
+                let ok = result["status"] != "needs_recovery";
+                output(&serde_json::json!({"result":result}), cli.json)?;
+                Ok(ok)
+            }
+            other => {
+                let operation = match other {
+                    Integrations::Preview { execution } => Operation::IntegrationPreview {
+                        execution_id: execution,
+                    },
+                    Integrations::Inspect { integration } => Operation::IntegrationGet {
+                        integration_id: integration,
+                    },
+                    Integrations::List {
+                        project,
+                        task,
+                        after,
+                        limit,
+                    } => Operation::IntegrationsList {
+                        project_id: project,
+                        task_id: task,
+                        after,
+                        limit,
+                    },
+                    Integrations::Recover {
+                        integration,
+                        expected_revision,
+                        rollback,
+                    } => Operation::IntegrationApply {
+                        integration_id: integration,
+                        expected_revision,
+                        rollback,
+                    },
+                    Integrations::Complete {
+                        integration,
+                        expected_revision,
+                    } => Operation::IntegrationComplete {
+                        integration_id: integration,
+                        expected_revision,
+                    },
+                    Integrations::Apply { .. } => unreachable!(),
+                };
+                let result = integration_step(
+                    &dir,
+                    &cli.request_id
+                        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
+                    operation,
+                )
+                .await?;
+                let ok = result["status"] != "needs_recovery";
+                output(&serde_json::json!({"result":result}), cli.json)?;
+                Ok(ok)
+            }
+        },
         Command::Reviews(command) => {
             let operation = match command {
                 Reviews::Preview { execution } => Operation::ReviewPreview {
@@ -2127,6 +2305,7 @@ async fn cleanup_workspace(dir: &Path, execution: String, compact: bool) -> Resu
     if value["active"].as_bool() == Some(true)
         || value["process"]["status"] == "running"
         || value["verification_running"] == true
+        || value["integration_pending"] == true
     {
         return Err(Error::Conflict(
             "cannot clean up an active worker execution or running process".into(),
@@ -2253,4 +2432,26 @@ async fn main() {
         }
     };
     std::process::exit(code);
+}
+
+async fn integration_step(
+    dir: &Path,
+    key: &str,
+    operation: Operation,
+) -> Result<serde_json::Value> {
+    let response = runtime::call(
+        dir,
+        &Request {
+            version: PROTOCOL_VERSION,
+            request_id: key.into(),
+            operation,
+        },
+    )
+    .await?;
+    if let Some(error) = response.error {
+        return Err(Error::Conflict(error.message));
+    }
+    response
+        .result
+        .ok_or_else(|| Error::Integrity("missing integration response".into()))
 }

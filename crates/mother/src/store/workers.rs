@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-const EXECUTION_COLUMNS: &str = "e.sequence,e.id,e.task_id,e.project_id,e.worker_label,e.adapter,e.status,e.revision,e.attempt,e.lease_seconds,e.lease_expires_at,e.heartbeat_at,e.result,e.created_at,e.updated_at,t.state,t.revision,t.project_revision,t.owner_label,(e.status='expired' OR (e.status IN ('leased','running') AND e.lease_expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now'))),w.path,w.base_commit,w.status,p.pid,p.status,p.exit_code,p.log_path,p.evidence,p.started_at,p.ended_at,p.updated_at,EXISTS(SELECT 1 FROM verification_runs v WHERE v.execution_id=e.id AND v.status='running')";
+const EXECUTION_COLUMNS: &str = "e.sequence,e.id,e.task_id,e.project_id,e.worker_label,e.adapter,e.status,e.revision,e.attempt,e.lease_seconds,e.lease_expires_at,e.heartbeat_at,e.result,e.created_at,e.updated_at,t.state,t.revision,t.project_revision,t.owner_label,(e.status='expired' OR (e.status IN ('leased','running') AND e.lease_expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now'))),w.path,w.base_commit,w.status,p.pid,p.status,p.exit_code,p.log_path,p.evidence,p.started_at,p.ended_at,p.updated_at,EXISTS(SELECT 1 FROM verification_runs v WHERE v.execution_id=e.id AND v.status='running'),EXISTS(SELECT 1 FROM integrations i WHERE i.project_id=e.project_id AND i.status IN ('prepared','applying','needs_recovery'))";
 const EXECUTION_FROM: &str = "FROM worker_executions e JOIN tasks t ON t.id=e.task_id LEFT JOIN worker_workspaces w ON w.execution_id=e.id LEFT JOIN worker_processes p ON p.execution_id=e.id";
 
 fn parsed_json(raw: String) -> rusqlite::Result<Value> {
@@ -103,6 +103,7 @@ fn execution_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
         "process":process,
         "process_supervised":pid.is_some(),
         "verification_running":r.get::<_,bool>(31)?,
+        "integration_pending":r.get::<_,bool>(32)?,
         "repository_mutation":repository_mutation,
         "worktree_mutation":worktree_mutation
     }))
@@ -375,6 +376,7 @@ pub(super) fn lease(
         ));
     }
     let mut task = tasks::get(tx, &input.task_id)?;
+    super::integration::guard(tx, task["project_id"].as_str().unwrap())?;
     let existing: Option<String> = tx
         .query_row(
             "SELECT id FROM worker_executions WHERE task_id=?1 AND status IN ('leased','running') ORDER BY sequence DESC LIMIT 1",
@@ -1090,6 +1092,8 @@ pub(super) fn workspace_cleanup(
     request: &Request,
     input: &WorkerWorkspaceCleanupInput,
 ) -> Result<Value> {
+    let guarded_worker = execution(tx, &input.execution_id)?;
+    super::integration::guard(tx, guarded_worker["project_id"].as_str().unwrap())?;
     let checking: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM verification_runs WHERE execution_id=?1 AND status='running')",
         [&input.execution_id],

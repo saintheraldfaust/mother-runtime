@@ -255,6 +255,7 @@ pub(super) fn checkpoint(
     }
     let task = get(tx, &input.task_id)?;
     let project = task["project_id"].as_str().unwrap();
+    super::integration::guard(tx, project)?;
     if let Some(claim) = &input.persona {
         super::personas::authorize(tx, claim, Capability::TaskCheckpoint, project)?;
     }
@@ -325,6 +326,7 @@ pub(super) fn transition(
     text(&input.source, "source", 256)?;
     let task = get(tx, &input.task_id)?;
     let project = task["project_id"].as_str().unwrap();
+    super::integration::guard(tx, project)?;
     if let Some(claim) = &input.persona {
         super::personas::authorize(tx, claim, Capability::TaskTransition, project)?;
     }

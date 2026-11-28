@@ -134,3 +134,9 @@ through `mother_reviews_list` / `mother_review_get`. Inspect rechecks source and
 revision freshness. Handoff snapshots do not yet embed assessment records; retrieve
 them explicitly for the task. Decisions remain local operator assessments with
 separate historical and freshness fields. See [output assessments](REVIEWS.md).
+
+
+Integration journals and lifecycle history survive service restart. Read
+`mother_integrations_list` / `mother_integration_get` for pending recovery and
+current project-result freshness. Handoff snapshots do not embed journal images or
+integration plans; fetch the task's records explicitly before resuming work.

@@ -93,7 +93,9 @@ implementation details and remaining work.
 
 Criterion-level [output assessments](docs/REVIEWS.md) connect explicit local operator
 decisions to current command evidence and source revisions. The TUI exposes them
-through **e** and **Reviews (9)**. They do not complete tasks or apply worktree changes.
+through **e** and **Reviews (9)**. Recording an assessment preserves task state. [Integration](docs/INTEGRATION.md)
+applies reviewed files as unstaged edits and provides a separate, evidence-gated
+completion action (**i**, **Integrations 0**, then **c**).
 
 ## License
 

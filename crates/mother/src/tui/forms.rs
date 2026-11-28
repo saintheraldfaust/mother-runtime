@@ -44,6 +44,17 @@ pub(super) enum Kind {
     Review {
         plan: serde_json::Value,
     },
+    Integrate {
+        preview: serde_json::Value,
+    },
+    CompleteIntegration {
+        id: String,
+        revision: u64,
+    },
+    RecoverIntegration {
+        id: String,
+        revision: u64,
+    },
     Info,
     Quit,
 }
@@ -285,6 +296,28 @@ impl Form {
         self.title = "Loading output assessment";
         self.help = "Reading criteria, current evidence and retained source. No assessment has been recorded.";
     }
+    pub fn integration(preview: serde_json::Value) -> Self {
+        Self::new(
+            Kind::Integrate { preview },
+            "Apply reviewed output",
+            "This writes the listed files into the project as unstaged edits.".into(),
+            "The service requires current assessments, matching source, original project HEAD and a clean checkout. No commit, index update or task completion. Ctrl-Up/Down scrolls; Enter or Ctrl-S applies.",
+            vec![],
+        )
+    }
+    pub fn complete_integration(id: String, revision: u64) -> Self {
+        Self::new(
+            Kind::CompleteIntegration { id, revision },
+            "Complete integrated task",
+            "Recheck the applied project, current checks and explicit criterion assessments."
+                .into(),
+            "This records local task completion. Independent-review gates remain enforced. It does not commit files, authenticate a human or verify arbitrary behavioral correctness.",
+            vec![],
+        )
+    }
+    pub fn recover_integration(id: String, revision: u64) -> Self {
+        Self::new(Kind::RecoverIntegration{id,revision},"Recover interrupted integration","Resume stored images or restore original files. Divergent user edits are never overwritten.".into(),"Choose resume or rollback. Recovery uses private retained images and verifies each destination before changing it. Ctrl-S confirms.",vec![Input::new("Recovery strategy (resume / rollback)","resume".into(),false,8)])
+    }
     pub fn review(plan: serde_json::Value) -> Self {
         let criterion = plan["criteria"]
             .as_array()
@@ -381,8 +414,10 @@ impl Form {
         if self.pending {
             return;
         }
-        if matches!(self.kind, Kind::Verify { .. } | Kind::Review { .. })
-            && key.modifiers.contains(KeyModifiers::CONTROL)
+        if matches!(
+            self.kind,
+            Kind::Verify { .. } | Kind::Review { .. } | Kind::Integrate { .. }
+        ) && key.modifiers.contains(KeyModifiers::CONTROL)
         {
             match key.code {
                 KeyCode::Down => {
@@ -438,6 +473,10 @@ impl Form {
     pub fn command(&self) -> Result<CommandRequest> {
         let value = |index: usize| self.fields[index].value.trim().to_owned();
         let operation = match &self.kind {
+            Kind::CompleteIntegration { id, revision } => Some(Operation::IntegrationComplete {
+                integration_id: id.clone(),
+                expected_revision: *revision,
+            }),
             Kind::Review { plan } => {
                 let index = value(0)
                     .parse::<u32>()
@@ -576,6 +615,19 @@ impl Form {
             }))
         } else {
             match &self.kind {
+                Kind::Integrate { preview } => Action::Integrate {
+                    execution_id: preview["plan"]["execution_id"].as_str().unwrap().into(),
+                    digest: preview["plan_digest"].as_str().unwrap().into(),
+                },
+                Kind::RecoverIntegration { id, revision } => Action::RecoverIntegration {
+                    integration_id: id.clone(),
+                    revision: *revision,
+                    rollback: match value(0).as_str() {
+                        "rollback" => true,
+                        "resume" => false,
+                        _ => return Err(Error::Invalid("choose resume or rollback".into())),
+                    },
+                },
                 Kind::Ready {
                     task_id,
                     revision,
@@ -733,6 +785,38 @@ impl Form {
                         Block::default()
                             .borders(Borders::ALL)
                             .title(" Command review "),
+                    ),
+                sections[2],
+            );
+        } else if let Kind::Integrate { preview } = &self.kind {
+            let plan = &preview["plan"];
+            let mut lines = vec![
+                Line::raw(clean(&format!("Destination: {}", plan["repository"]))),
+                Line::raw(format!("Base HEAD: {}", plan["head"])),
+                Line::raw(format!("Checked source: {}", plan["source_digest"])),
+            ];
+            for change in plan["changes"].as_array().into_iter().flatten() {
+                let action = if change["after"].is_null() {
+                    "delete"
+                } else if change["before"].is_null() {
+                    "add"
+                } else {
+                    "modify"
+                };
+                lines.push(Line::raw(clean(&format!("{action} {}", change["path"]))));
+                lines.push(Line::raw(format!(
+                    "  {} -> {}",
+                    change["before"]["sha256"], change["after"]["sha256"]
+                )));
+            }
+            frame.render_widget(
+                Paragraph::new(lines)
+                    .wrap(Wrap { trim: false })
+                    .scroll((self.review_scroll, 0))
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .title(" Integration preview "),
                     ),
                 sections[2],
             );
@@ -999,5 +1083,40 @@ mod tests {
         );
         form.fields[0].value = "17".into();
         assert!(form.command().is_err());
+    }
+    #[test]
+    fn integration_forms_bind_the_preview_and_separate_completion_and_recovery() {
+        let form = Form::integration(
+            serde_json::json!({"plan_digest":"digest","plan":{"execution_id":"execution","changes":[]}}),
+        );
+        assert!(
+            matches!(form.command().unwrap().action,Action::Integrate{digest,..} if digest=="digest")
+        );
+        let complete = Form::complete_integration("integration".into(), 3);
+        let Action::Submit(request) = complete.command().unwrap().action else {
+            panic!("expected completion request")
+        };
+        assert!(matches!(
+            request.operation,
+            Operation::IntegrationComplete {
+                expected_revision: 3,
+                ..
+            }
+        ));
+        let mut recover = Form::recover_integration("integration".into(), 2);
+        assert!(matches!(
+            recover.command().unwrap().action,
+            Action::RecoverIntegration {
+                rollback: false,
+                ..
+            }
+        ));
+        recover.fields[0].value = "rollback".into();
+        assert!(matches!(
+            recover.command().unwrap().action,
+            Action::RecoverIntegration { rollback: true, .. }
+        ));
+        recover.fields[0].value = "overwrite".into();
+        assert!(recover.command().is_err());
     }
 }
