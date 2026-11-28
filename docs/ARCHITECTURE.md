@@ -131,3 +131,9 @@ without rewriting existing rows, handoffs or retry responses. Runtime file check
 operate only on constraints or bounded discovered paths; they cannot verify behavioral
 criteria or complete a task with an empty contract. See
 [ADR 0012](DECISIONS/0012-outcome-driven-tasks.md).
+
+Schema 12 adds revision-bound verification runs and append-only lifecycle events.
+The runtime owns source snapshots and check records; command execution remains
+outside the service. Active check records block new worker leases and worktree
+cleanup. Read [verification semantics](VERIFICATION.md) for snapshot bounds,
+freshness, trust and the currently implemented record-only boundary.

@@ -232,3 +232,9 @@ completion until an outcome verifier exists. Automatically discovered paths are
 bounded and read relative to the recorded worktree using the existing no-follow
 file reader. Reported Git paths identify candidate files; observations establish
 only point-in-time contents, not that the listing is complete or the task is correct.
+
+Verification snapshots and records do not establish a sandbox or independent review.
+Their source scope excludes documented dependency/output directories. A changed
+snapshot cannot produce a current passing result, and raw check logs remain private.
+Lifecycle writes retain local-operator authority and transactional audit/retry checks.
+See [verification](VERIFICATION.md). The service does not execute arbitrary commands.

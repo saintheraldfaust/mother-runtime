@@ -1,15 +1,15 @@
 format_version = 1
-updated_on = "2026-11-25"
+updated_on = "2026-11-28"
 directive = "MOTHER.md"
 milestone = "Outcome-driven task intake, optional file constraints, discovered artifact evidence and terminal project/task/Codex execution controls"
-next_objective = "Exercise the outcome-driven project workflow in VS Code, then implement outcome/test-evidence reconciliation and stronger isolation"
+next_objective = "Add owner-run check discovery/execution and CLI, MCP and TUI access on top of durable verification records"
 
 [implemented]
 cargo_workspace = true
 motherctl_cli = true
 strict_versioned_toml = true
 structured_errors_and_logging = true
-sqlite_migrations_v1_through_v11 = true
+sqlite_migrations_v1_through_v12 = true
 host_tracked_task_contracts = true
 explicit_task_state_machine = true
 immutable_task_checkpoints_and_transition_history = true
@@ -90,10 +90,10 @@ provider_repository_mutation_claim = "not_guaranteed"
 provider_credentials_host_managed = true
 
 [verification]
-scope = "Current terminal-action changes: 49 unit and 22 process tests passed; scripted PTY workflow passed with a fake Codex executable; real VS Code project workflow pending"
+scope = "Verification foundation: 54 unit and 22 process tests; command runner and real VS Code workflow remain pending"
 platform = "macOS"
 rustc = "1.97.1"
-unit_tests = 49
+unit_tests = 54
 process_integration_tests = 22
 format_check_passed = true
 strict_clippy_passed = true
@@ -306,3 +306,12 @@ schema = 11
 private_backup_created = true
 prior_active_execution_finished_before_restart = true
 existing_record_counts_preserved = true
+
+[verification_foundation_2026_11_28]
+durable_runs_and_lifecycle_events = true
+revision_bound_source_snapshots = true
+freshness_recheck = true
+active_checks_block_cleanup_and_worker_leases = true
+workspace_tests_passed = 76
+command_execution_implemented = false
+behavioral_acceptance_implemented = false

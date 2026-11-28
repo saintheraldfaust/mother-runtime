@@ -13,6 +13,7 @@ pub mod runtime;
 pub mod store;
 pub mod tasks;
 pub mod tui;
+pub mod verification;
 pub mod workers;
 
 #[derive(Debug, thiserror::Error)]

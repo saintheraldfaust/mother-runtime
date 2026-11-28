@@ -1921,7 +1921,10 @@ async fn cleanup_workspace(dir: &Path, execution: String, compact: bool) -> Resu
         },
     )
     .await?;
-    if value["active"].as_bool() == Some(true) || value["process"]["status"] == "running" {
+    if value["active"].as_bool() == Some(true)
+        || value["process"]["status"] == "running"
+        || value["verification_running"] == true
+    {
         return Err(Error::Conflict(
             "cannot clean up an active worker execution or running process".into(),
         ));

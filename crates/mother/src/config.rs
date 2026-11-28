@@ -140,6 +140,20 @@ pub fn worker_execution_dir(dir: &Path, execution_id: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
+pub fn verification_dir(dir: &Path, id: &str) -> Result<PathBuf> {
+    check_private_dir(dir)?;
+    if uuid::Uuid::parse_str(id).map_or(true, |value| value.to_string() != id) {
+        return Err(Error::Invalid(
+            "verification ID must be a canonical UUID".into(),
+        ));
+    }
+    let root = dir.join("verification");
+    create_private_dir(&root)?;
+    let path = root.join(id);
+    create_private_dir(&path)?;
+    Ok(path)
+}
+
 pub fn existing_github_profile(dir: &Path, profile_id: &str) -> Result<PathBuf> {
     check_private_dir(dir)?;
     if !crate::github::valid_profile_id(profile_id) {

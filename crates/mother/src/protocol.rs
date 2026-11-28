@@ -11,6 +11,10 @@ use rmcp::schemars;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::verification::{
+    VerificationAbandon, VerificationAttach, VerificationFinish, VerificationStart,
+};
+
 pub const PROTOCOL_VERSION: u32 = 1;
 pub const MAX_FRAME: usize = 65_536;
 
@@ -166,6 +170,23 @@ pub enum Operation {
     WorkerProcessFinish(WorkerProcessFinishInput),
     WorkerAbandon(WorkerAbandonInput),
     WorkerWorkspaceCleanup(WorkerWorkspaceCleanupInput),
+    VerificationPreview {
+        execution_id: String,
+    },
+    VerificationStart(VerificationStart),
+    VerificationAttach(VerificationAttach),
+    VerificationFinish(VerificationFinish),
+    VerificationAbandon(VerificationAbandon),
+    VerificationGet {
+        verification_id: String,
+    },
+    VerificationsList {
+        task_id: Option<String>,
+        project_id: Option<String>,
+        execution_id: Option<String>,
+        after: u64,
+        limit: u32,
+    },
     WorkerRecover,
 }
 
@@ -195,6 +216,10 @@ impl Operation {
                 | Self::WorkerProcessFinish(_)
                 | Self::WorkerAbandon(_)
                 | Self::WorkerWorkspaceCleanup(_)
+                | Self::VerificationStart(_)
+                | Self::VerificationAttach(_)
+                | Self::VerificationFinish(_)
+                | Self::VerificationAbandon(_)
                 | Self::WorkerRecover
         )
     }
