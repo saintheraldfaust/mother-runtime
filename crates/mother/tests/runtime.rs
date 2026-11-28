@@ -396,7 +396,7 @@ async fn mcp_shared_state_scenario() {
         rmcp::model::ProtocolVersion::V_2025_11_25
     );
     let tools = a.list_all_tools().await.unwrap();
-    assert_eq!(tools.len(), 35);
+    assert_eq!(tools.len(), 37);
     assert!(tools.iter().all(|t| t.output_schema.is_some()));
     let write_tool = tools
         .iter()
@@ -3159,4 +3159,141 @@ fn verification_cancellation_concurrency_cleanup_and_log_bounds_use_real_process
     assert_eq!(bounded["result"]["logs"]["stdout"]["truncated"], true);
     assert_eq!(bounded["result"]["status"], "passed");
     runtime.stop();
+}
+
+#[tokio::test]
+async fn output_reviews_persist_cli_assessments_and_read_only_mcp_freshness() {
+    let temp = directory();
+    let dir = temp.path().join("data");
+    success(&dir, &["init"]);
+    let mut runtime = Runtime::start(&dir);
+    let repo = temp.path().join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    git_repository(&repo);
+    let project = success(
+        &dir,
+        &[
+            "projects",
+            "attach",
+            "--name",
+            "Review fixture",
+            "--repository",
+            repo.to_str().unwrap(),
+        ],
+    );
+    let task = create_ready_task(
+        &dir,
+        temp.path(),
+        project["result"]["id"].as_str().unwrap(),
+        "Review output",
+    );
+    let worker = success(
+        &dir,
+        &[
+            "workers",
+            "run",
+            "--task",
+            &task,
+            "--worker-label",
+            "review-fixture",
+        ],
+    );
+    let execution = worker["result"]["id"].as_str().unwrap();
+    let checked = success(
+        &dir,
+        &[
+            "checks",
+            "run",
+            "--execution",
+            execution,
+            "--",
+            "/bin/sh",
+            "-c",
+            "test -d .git || test -f .git",
+        ],
+    );
+    let check = checked["result"]["id"].as_str().unwrap();
+    let plan = success(&dir, &["reviews", "preview", "--execution", execution]);
+    let plan = &plan["result"];
+    assert_eq!(plan["criteria"][0]["index"], 0);
+    assert_eq!(plan["output_assessed_accepted"], false);
+    let task_revision = plan["task_revision"].to_string();
+    let worker_revision = plan["worker_revision"].to_string();
+    let args = [
+        "--request-id",
+        "review-cli-retry",
+        "reviews",
+        "record",
+        "--execution",
+        execution,
+        "--criterion",
+        "0",
+        "--decision",
+        "accept",
+        "--reason",
+        "Fixture operator inspected the objective; this command checks only the checkout structure.",
+        "--check",
+        check,
+        "--expected-task-revision",
+        &task_revision,
+        "--expected-worker-revision",
+        &worker_revision,
+        "--expected-snapshot",
+        plan["snapshot"]["digest"].as_str().unwrap(),
+    ];
+    let recorded = success(&dir, &args);
+    let id = recorded["result"]["id"].as_str().unwrap();
+    assert_eq!(success(&dir, &args), recorded);
+    assert_eq!(recorded["result"]["freshness"], "current");
+    assert_eq!(recorded["result"]["task_completed"], false);
+    let client = mcp_client(&dir, true).await;
+    let value = tool(
+        &client,
+        "mother_review_get",
+        serde_json::json!({"review_id":id}),
+    )
+    .await
+    .structured_content
+    .unwrap();
+    assert_eq!(value["result"]["trust"], "local_operator_assessment");
+    assert_eq!(value["result"]["human_identity_verified"], false);
+    let page = tool(
+        &client,
+        "mother_reviews_list",
+        serde_json::json!({"task_id":task,"limit":1}),
+    )
+    .await
+    .structured_content
+    .unwrap();
+    assert_eq!(page["result"]["items"][0]["id"], id);
+    let unknown = client
+        .call_tool(
+            rmcp::model::CallToolRequestParams::new("mother_review_record")
+                .with_arguments(serde_json::Map::new()),
+        )
+        .await;
+    assert!(unknown.is_err() || unknown.unwrap().is_error == Some(true));
+    client.cancel().await.unwrap();
+    runtime.stop();
+    drop(runtime);
+    let mut restarted = Runtime::start(&dir);
+    assert_eq!(
+        success(&dir, &args),
+        recorded,
+        "exact retry preserves the original response"
+    );
+    assert_eq!(
+        success(&dir, &["reviews", "inspect", "--review", id])["result"]["freshness"],
+        "current"
+    );
+    let worktree = PathBuf::from(worker["result"]["workspace"]["path"].as_str().unwrap());
+    std::fs::write(worktree.join("new-input"), "changed").unwrap();
+    let stale = success(&dir, &["reviews", "inspect", "--review", id]);
+    assert_eq!(stale["result"]["freshness"], "stale_or_unavailable");
+    assert_eq!(stale["result"]["output_assessed_accepted"], false);
+    assert_eq!(
+        success(&dir, &["tasks", "inspect", "--task", &task])["result"]["state"],
+        "awaiting_input"
+    );
+    restarted.stop();
 }

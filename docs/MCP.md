@@ -236,3 +236,13 @@ source freshness. `mother://verifications/{verification_id}` is the equivalent
 resource. Responses include actual process outcome metadata, source fingerprints
 and private log hashes, not raw logs or behavioral approval. There is no MCP tool
 for starting, finishing or abandoning checks or executing arbitrary commands.
+
+
+## Output assessment reads
+
+`mother_review_get` accepts `review_id` and rechecks the recorded source/revisions.
+`mother_reviews_list` accepts optional `task_id`, `project_id`, `after` and `limit`;
+its collection reads do not recheck freshness. These records are explicit local
+operator assessments with criterion/check references and supersession provenance,
+not authenticated human approvals or independent reviews. There is no MCP review
+mutation tool. See [output assessments](REVIEWS.md).

@@ -103,3 +103,8 @@ operator reconciliation. No automatic orphan reaper or cross-session cancel serv
 is implemented. In the TUI, v discovers and reviews checks; Checks (8) shows results and freshness.
 Its cancellation controls use owned Child handles, never authority inferred from
 stored PIDs. See [TUI controls](TUI.md).
+
+
+Current passing checks can be attached to an explicit [criterion assessment](REVIEWS.md).
+The service validates scope and freshness; the operator supplies the relevance
+judgment. Recording an acceptance does not expand the check's verified scope.

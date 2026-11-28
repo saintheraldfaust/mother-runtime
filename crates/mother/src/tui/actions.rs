@@ -32,6 +32,9 @@ pub(super) enum Action {
     Stop {
         worker_label: String,
     },
+    DiscoverReview {
+        execution_id: String,
+    },
     DiscoverChecks {
         execution_id: String,
     },
@@ -58,6 +61,8 @@ pub(super) struct Effect {
     pub task_id: Option<String>,
     pub check_plan: Option<Value>,
     pub show_checks: bool,
+    pub review_plan: Option<Value>,
+    pub show_reviews: bool,
 }
 
 pub(super) struct Feedback {
@@ -103,6 +108,7 @@ fn response_effect(operation: &Operation, value: Value) -> Effect {
             task_id: value["id"].as_str().map(str::to_owned),
             ..Default::default()
         },
+        Operation::ReviewRecord(_) => Effect { message: "Criterion assessment recorded. Task completion and project integration remain separate.".into(), show_reviews: true, ..Default::default() },
         _ => Effect {
             message: "State updated.".into(),
             ..Default::default()
@@ -253,6 +259,20 @@ async fn apply(dir: &Path, command: &CommandRequest, jobs: &mut Vec<Job>) -> Res
                 stopping: false,
             });
             Ok(Effect {message:"Codex supervisor started. Watch Tasks and Workers for the canonical execution state.".into(),task_id:Some(task_id.clone()),..Default::default()})
+        }
+        Action::DiscoverReview { execution_id } => {
+            let plan = call(
+                dir,
+                Operation::ReviewPreview {
+                    execution_id: execution_id.clone(),
+                },
+            )
+            .await?;
+            Ok(Effect {
+                message: "Assess each criterion against the retained output and evidence.".into(),
+                review_plan: Some(plan),
+                ..Default::default()
+            })
         }
         Action::DiscoverChecks { execution_id } => {
             let executable = std::env::current_exe()?;

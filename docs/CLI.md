@@ -150,3 +150,10 @@ timed-out, cancelled or unstarted commands. See [verification](VERIFICATION.md).
 The TUI uses the same check discovery and runner commands; it adds an exact command
 review, snapshot/revision binding, owned-child cancellation and live result inspection.
 It does not implement another executor or database writer. See [TUI](TUI.md).
+
+
+`reviews preview --execution ID` supplies criteria, current passing checks, source
+and revision bindings. `reviews record` submits an explicit criterion decision with
+a reason and those expected bindings. `reviews inspect --review ID` rechecks
+freshness; `reviews list [--task ID] [--project ID]` reads paginated history. See
+[output assessments](REVIEWS.md) for the complete recording command and trust scope.

@@ -1,15 +1,15 @@
 format_version = 1
-updated_on = "2026-11-28"
+updated_on = "2026-11-29"
 directive = "MOTHER.md"
-milestone = "Durable revision-bound command verification with project check discovery, owner-run execution, read-only MCP access and terminal review/results controls"
-next_objective = "Bind appropriate check evidence to acceptance criteria and explicit review, then safely integrate reviewed worktree output"
+milestone = "Criterion-level output assessments bound to current check evidence, source and revisions, with immutable replacements, CLI/TUI recording and read-only MCP access"
+next_objective = "Safely integrate assessed worktree output into the project repository and reconcile task completion with current evidence"
 
 [implemented]
 cargo_workspace = true
 motherctl_cli = true
 strict_versioned_toml = true
 structured_errors_and_logging = true
-sqlite_migrations_v1_through_v12 = true
+sqlite_migrations_v1_through_v13 = true
 host_tracked_task_contracts = true
 explicit_task_state_machine = true
 immutable_task_checkpoints_and_transition_history = true
@@ -77,6 +77,10 @@ ratatui_dashboard = true
 tui_project_registration = true
 tui_task_creation_and_readiness = true
 tui_codex_launch_and_owned_stop = true
+revision_bound_output_assessments = true
+immutable_criterion_review_replacements = true
+tui_criterion_assessments_and_freshness = true
+read_only_review_mcp_tools = true
 outcome_driven_task_intake = true
 optional_file_constraints = true
 discovered_worker_artifacts = true
@@ -90,11 +94,11 @@ provider_repository_mutation_claim = "not_guaranteed"
 provider_credentials_host_managed = true
 
 [verification]
-scope = "57 unit and 25 process tests; scripted TUI check workflow and real local command execution verified; real VS Code/browser workflow remains pending"
+scope = "62 unit and 26 process tests; scripted TUI criterion/check workflow, CLI/MCP restart reads and schema-12 upgrade verified; real VS Code/browser workflow remains pending"
 platform = "macOS"
 rustc = "1.97.1"
-unit_tests = 57
-process_integration_tests = 25
+unit_tests = 62
+process_integration_tests = 26
 format_check_passed = true
 strict_clippy_passed = true
 workspace_tests_passed = true
@@ -202,18 +206,18 @@ not_implemented = [
 [remaining]
 phase_2 = ["Login-time lifecycle/launchd integration", "Additional domain entities as vertical slices require"]
 phase_3 = ["Interactive Codex/Claude Code/Copilot session certification", "Persona change notification/refresh certification", "Per-operation typed result schemas beyond the response envelope"]
-phase_4 = ["Persona/policy/repository-base scopes in execution snapshots", "Verified test/review evidence and human-approval records", "Decision deprecation and unresolved-conflict handling", "Handoff execution ownership/leases separate from readable history"]
-phase_7_execution = ["Optional OpenCode real-provider certification (deferred; owner uses Codex)", "Sandbox isolation and cancellation across hosts", "Test execution and evidence reconciliation", "Automatic retry and independent review gates"]
-later = ["Credential broker and GitHub write/repository scopes", "Real GitHub account certification", "Mandatory authenticated persona assertions", "Identity-safe Git operations and credential brokering", "GitHub workflow with independent review", "Governed task/execution controls in the read-only Ratatui dashboard", "Backups/exports/retention", "Competitive analysis before optional features", "Release preparation"]
+phase_4 = ["Persona/policy/repository-base scopes in execution snapshots", "Authenticated reviewer identity and task-completion reconciliation", "Decision deprecation and unresolved-conflict handling", "Handoff execution ownership/leases separate from readable history"]
+phase_7_execution = ["Optional OpenCode real-provider certification (deferred; owner uses Codex)", "Sandbox isolation and cancellation across hosts", "Command/review evidence integration and task-completion reconciliation", "Automatic retry and independent review gates"]
+later = ["Credential broker and GitHub write/repository scopes", "Real GitHub account certification", "Mandatory authenticated persona assertions", "Identity-safe Git operations and credential brokering", "GitHub workflow with independent review", "Safe integration of assessed worktree output and authenticated approval controls", "Backups/exports/retention", "Competitive analysis before optional features", "Release preparation"]
 
 [limitations]
 trust_boundary = "Same OS user; all current clients have local operator authority"
 context_trust = "Submitted summaries, objectives, labels, tests and references remain unverified; task file observations alone are runtime-generated"
-task_completion = "Explicit file-only contracts retain local file verification; objective-only or behavioral tasks cannot complete without appropriate verified evidence; no test runner, independent review or human approval verifier"
+task_completion = "Explicit file-only contracts retain local file verification; objective-only or behavioral tasks cannot complete without appropriate verified evidence; command runner and local operator assessments exist, while task integration, independent review and authenticated human approval remain pending"
 file_observations = "Point-in-time individual files, not an atomic filesystem snapshot or hostile same-UID sandbox"
 handoff_resume = "Local operator coordination claim only; no execution, authority grant, lease, or reassignment"
 worker_leases = "Coordination metadata only; not an OS lock, sandbox, identity proof or write authorization; only the owner-run CLI supervises mock, Codex or optional OpenCode processes"
-worker_execution = "Mock, Codex or optional OpenCode CLI in a detached worktree; one real Codex artifact path verified, Codex requests workspace-write sandbox and reports subscription tokens, event limits are not independent metering, no auto-completion, test execution or independent review"
+worker_execution = "Mock, Codex or optional OpenCode CLI in a detached worktree; one real Codex artifact path verified, Codex requests workspace-write sandbox and reports subscription tokens, event limits are not independent metering, separate command checks and operator assessments, no auto-completion or independent review"
 worker_recovery = "Explicit owner-run abandonment marks a stale running process lost; no signal is sent, PID liveness can be reused, and no automatic orphan reaper exists"
 snapshot_scopes = "Project, context, decisions, host-tracked tasks and latest checkpoints; persona/policy/verified Git scopes unavailable"
 secret_redaction = false
@@ -338,3 +342,22 @@ scripted_terminal_workflow_verified = true
 workspace_tests_passed = 82
 real_provider_calls_for_this_step = false
 behavioral_acceptance_implemented = false
+
+[output_assessments_2026_11_29]
+criterion_objective_and_outcomes = true
+revision_source_and_current_check_binding = true
+explicit_reason_required = true
+immutable_replacements_and_conflict_checks = true
+transactional_audit_and_retry = true
+schema_12_upgrade_preserves_checks = true
+cli_and_tui_recording = true
+mcp_reads_only = true
+freshness_rechecked_on_inspection = true
+scripted_terminal_workflow_verified = true
+workspace_tests_passed = 88
+authenticated_human_approval = false
+independent_review = false
+behavioral_correctness_automatically_verified = false
+project_integration = false
+task_auto_completion = false
+real_provider_calls_for_this_step = false

@@ -95,16 +95,17 @@ execution. The runtime also remains running.
 | r | Configure and start Codex for a ready task |
 | s | Stop an owned worker or cancel an owned check, depending on the view |
 | v | Discover and review checks for retained worker output |
+| e | Assess a criterion against retained output and current check evidence |
 | Ctrl-O (task form) | Show / hide advanced file constraints and dependency fields |
 | Tab / Right, Shift-Tab / Left | Next / previous view |
-| 1–8 | Select a view (8 opens Checks) |
+| 1–9 | Select a view (8 opens Checks; 9 opens Reviews) |
 | Up / Down | Select a record |
 | j / k | Scroll details |
 | p | Cycle projects |
 | q / Esc / Ctrl-C | Open the quit confirmation |
 
 Views show project overview, tasks, workers, personas, handoff metadata, global
-GitHub account metadata, activity and command checks. Task details include the selected task's
+GitHub account metadata, activity, command checks and output assessments. Task details include the selected task's
 objective. Lists follow service cursors up to 1,000 records per collection.
 
 Reads and mutations run outside the terminal event loop. The TUI uses canonical
@@ -146,3 +147,13 @@ by the current dashboard session. Cancellation is reported only after the proces
 exits and its result is recorded. Quitting detaches active check supervisors; they
 continue. A new dashboard can read those results but cannot cancel detached checks
 by trusting a stored PID. Use the documented lost-supervision procedure if required.
+
+
+## Assess output
+
+Press **e** on a task with retained output, a worker, check or review. Assess the
+objective (index 0) and textual criteria individually, attach a listed current
+passing check and give an explicit reason. Rejecting can omit check evidence.
+Ctrl-S records a revision/source-bound local operator decision. **Reviews (9)**
+shows decisions, replacements and freshness. Recording an assessment does not
+complete the task or integrate files. See [output assessments](REVIEWS.md).

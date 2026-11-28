@@ -353,3 +353,8 @@ unsupported files retain an explanatory status. Collection and path bounds can
 truncate discovery; provider metadata exposes `workspace_changes_may_be_truncated`.
 This is point-in-time evidence, not a complete filesystem snapshot or behavioral
 verification. Worker output still requires inspection and never completes a task.
+
+
+[Output assessments](REVIEWS.md) bind local operator decisions about the objective
+and textual acceptance criteria to current retained output and command evidence.
+They preserve task state; completion and worktree integration remain separate.

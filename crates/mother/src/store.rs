@@ -8,10 +8,11 @@ use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 use uuid::Uuid;
 
-pub const SCHEMA_VERSION: u32 = 12;
+pub const SCHEMA_VERSION: u32 = 13;
 mod continuity;
 mod github;
 mod personas;
+mod reviews;
 mod tasks;
 mod verification;
 mod workers;
@@ -79,6 +80,9 @@ impl Store {
             if version < 12 {
                 transaction
                     .execute_batch(include_str!("../migrations/012_verification_runs.sql"))?;
+            }
+            if version < 13 {
+                transaction.execute_batch(include_str!("../migrations/013_output_reviews.sql"))?;
             }
             transaction.commit()?;
         }
@@ -201,7 +205,7 @@ fn apply(tx: &Transaction<'_>, request: &Request, dir: Option<&Path>) -> Result<
             let projects: i64 = tx.query_row("SELECT count(*) FROM projects", [], |r| r.get(0))?;
             Ok(
                 json!({"status":"ok", "schema_version":SCHEMA_VERSION, "protocol_version":PROTOCOL_VERSION,
-                "sqlite_version":rusqlite::version(), "projects":projects, "workers_supported":true, "worker_adapter":"mock_codex_and_opencode_cli", "provider_workers_supported":true, "provider_credentials_stored":false, "provider_credentials_brokered":false, "provider_budget_enforcement":true, "provider_budget_basis":"provider_reported_cost_and_steps", "provider_spend_independently_metered":false, "worker_process_supervision":true, "worker_supervision_scope":"owner_run_cli", "worker_worktree_isolation":true, "worker_project_repository_mutation":"not_guaranteed", "execution_leases_supported":true, "mcp_supported":true,"host_tracked_tasks_supported":true,"verification_records_supported":true,"verification_cli_execution":true,"task_outcome_criteria_supported":true,"task_file_constraints_optional":true,"personas_supported":true,"persona_enforcement":"optional_assertion","github_identity_records_supported":true,"github_credential_storage":false,"github_operations":"read_only_verification"}),
+                "sqlite_version":rusqlite::version(), "projects":projects, "workers_supported":true, "worker_adapter":"mock_codex_and_opencode_cli", "provider_workers_supported":true, "provider_credentials_stored":false, "provider_credentials_brokered":false, "provider_budget_enforcement":true, "provider_budget_basis":"provider_reported_cost_and_steps", "provider_spend_independently_metered":false, "worker_process_supervision":true, "worker_supervision_scope":"owner_run_cli", "worker_worktree_isolation":true, "worker_project_repository_mutation":"not_guaranteed", "execution_leases_supported":true, "mcp_supported":true,"host_tracked_tasks_supported":true,"output_review_records_supported":true,"verification_records_supported":true,"verification_cli_execution":true,"task_outcome_criteria_supported":true,"task_file_constraints_optional":true,"personas_supported":true,"persona_enforcement":"optional_assertion","github_identity_records_supported":true,"github_credential_storage":false,"github_operations":"read_only_verification"}),
             )
         }
         Operation::ProjectAttach { name, repository } => {
@@ -438,6 +442,23 @@ fn apply(tx: &Transaction<'_>, request: &Request, dir: Option<&Path>) -> Result<
         Operation::WorkerWorkspaceCleanup(input) => {
             workers::workspace_cleanup(tx, worker_dir(dir)?, request, input)
         }
+        Operation::ReviewPreview { execution_id } => {
+            reviews::preview(tx, worker_dir(dir)?, execution_id)
+        }
+        Operation::ReviewRecord(input) => reviews::record(tx, worker_dir(dir)?, request, input),
+        Operation::ReviewGet { review_id } => reviews::get(tx, worker_dir(dir)?, review_id),
+        Operation::ReviewsList {
+            task_id,
+            project_id,
+            after,
+            limit,
+        } => reviews::list(
+            tx,
+            task_id.as_deref(),
+            project_id.as_deref(),
+            *after,
+            *limit,
+        ),
         Operation::VerificationPreview { execution_id } => {
             verification::preview(tx, worker_dir(dir)?, execution_id)
         }
@@ -1311,7 +1332,7 @@ mod tests {
             .unwrap();
         store
             .connection
-            .execute_batch("DROP TABLE verification_events; DROP TABLE verification_runs;")
+            .execute_batch("DROP TABLE output_reviews; DROP TABLE verification_events; DROP TABLE verification_runs;")
             .unwrap();
         store
             .connection

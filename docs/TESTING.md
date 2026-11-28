@@ -9,7 +9,7 @@ cargo test --workspace --locked
 cargo deny --locked check
 ```
 
-The current suite passes 57 unit tests and twenty-five process integration tests.
+The current suite passes 62 unit tests and twenty-six process integration tests.
 Tests use temporary local directories and never touch real account credentials,
 remotes, or the default `~/.mother` installation.
 
@@ -178,7 +178,7 @@ this milestone's hosted results must be checked after publication.
 
 New regression cases cover task-form project binding and retry keys, multiline and
 Unicode editing, stale launch rejection before lease acquisition, and graceful
-SIGTERM termination with durable killed/failed state. The updated workspace suite passes all 82 tests.
+SIGTERM termination with durable killed/failed state. The updated workspace suite passes all 88 tests.
 
 A scripted PTY exercise passed project registration, task creation, readiness,
 empty-HEAD rejection without a lease, retry after an initial commit, fake Codex
@@ -220,3 +220,15 @@ checks, confirms discovery runs no command, explicitly starts real checks, detec
 later stale source, cancels an owned check, detaches another active check and verifies
 a second dashboard cannot cancel it. The detached check finishes and remains readable.
 No real coding-provider or browser verification is inferred from this fixture.
+
+
+Output assessment coverage includes fresh/scoped passing-check requirements,
+criterion coverage, source/task-revision changes, optimistic replacement conflicts,
+immutable history, audit failure rollback and exact retry. A schema-12 fixture
+upgrades without losing command records or retry responses. A process test records
+through CLI, reads through MCP, restarts the service and observes later source
+staleness; no MCP assessment-write tool is available. The scripted PTY flow records
+objective and behavioral-criterion decisions with explicit reasons, observes aggregate
+acceptance without task completion, then detects stale assessments after an edit.
+These fixtures do not certify natural-language correctness, browser behavior or
+human identity. The current suite totals 88 tests.

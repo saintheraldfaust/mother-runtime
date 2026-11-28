@@ -72,6 +72,8 @@ enum Command {
     #[command(subcommand)]
     Checks(Checks),
     #[command(subcommand)]
+    Reviews(Reviews),
+    #[command(subcommand)]
     Projects(Projects),
     #[command(subcommand)]
     Context(Context),
@@ -91,6 +93,50 @@ enum Command {
     #[command(name = "__mock-worker", hide = true)]
     MockWorker(MockWorkerArgs),
     History {
+        #[arg(long)]
+        project: Option<String>,
+        #[arg(long, default_value_t = 0)]
+        after: u64,
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
+}
+
+#[derive(Subcommand)]
+enum Reviews {
+    /// Read objective, criterion indexes, source digest and current assessments.
+    Preview {
+        #[arg(long)]
+        execution: String,
+    },
+    /// Record a local operator assessment; does not complete or integrate output.
+    Record {
+        #[arg(long)]
+        execution: String,
+        #[arg(long)]
+        criterion: u32,
+        #[arg(long, value_enum)]
+        decision: mother_runtime::reviews::ReviewDecision,
+        #[arg(long)]
+        reason: String,
+        #[arg(long = "check")]
+        checks: Vec<String>,
+        #[arg(long)]
+        expected_task_revision: u64,
+        #[arg(long)]
+        expected_worker_revision: u64,
+        #[arg(long)]
+        expected_snapshot: String,
+        #[arg(long)]
+        expected_review_id: Option<String>,
+    },
+    Inspect {
+        #[arg(long)]
+        review: String,
+    },
+    List {
+        #[arg(long)]
+        task: Option<String>,
         #[arg(long)]
         project: Option<String>,
         #[arg(long, default_value_t = 0)]
@@ -661,6 +707,47 @@ async fn run(cli: Cli) -> Result<bool> {
         Command::Mcp => {
             mcp::serve(dir).await?;
             Ok(true)
+        }
+        Command::Reviews(command) => {
+            let operation = match command {
+                Reviews::Preview { execution } => Operation::ReviewPreview {
+                    execution_id: execution,
+                },
+                Reviews::Inspect { review } => Operation::ReviewGet { review_id: review },
+                Reviews::List {
+                    task,
+                    project,
+                    after,
+                    limit,
+                } => Operation::ReviewsList {
+                    task_id: task,
+                    project_id: project,
+                    after,
+                    limit,
+                },
+                Reviews::Record {
+                    execution,
+                    criterion,
+                    decision,
+                    reason,
+                    checks,
+                    expected_task_revision,
+                    expected_worker_revision,
+                    expected_snapshot,
+                    expected_review_id,
+                } => Operation::ReviewRecord(mother_runtime::reviews::ReviewInput {
+                    execution_id: execution,
+                    criterion_index: criterion,
+                    decision,
+                    reason,
+                    verification_ids: checks,
+                    expected_task_revision,
+                    expected_worker_revision,
+                    expected_snapshot,
+                    expected_review_id,
+                }),
+            };
+            submit(&dir, cli.request_id, operation, cli.json).await
         }
         Command::Checks(Checks::Discover { execution }) => {
             let value = check_runner::discover(&dir, &execution).await?;

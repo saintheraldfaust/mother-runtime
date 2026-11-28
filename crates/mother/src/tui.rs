@@ -24,7 +24,7 @@ use std::{
 };
 use tokio::sync::{mpsc, watch};
 
-const TABS: [&str; 8] = [
+const TABS: [&str; 9] = [
     "Overview",
     "Tasks",
     "Workers",
@@ -33,6 +33,7 @@ const TABS: [&str; 8] = [
     "Accounts",
     "Activity",
     "Checks",
+    "Reviews",
 ];
 const PAGE_CAP: usize = 1000;
 
@@ -49,6 +50,8 @@ struct Snapshot {
     task_detail: Value,
     checks: Vec<Value>,
     check_detail: Value,
+    reviews: Vec<Value>,
+    review_detail: Value,
     project: usize,
     error: Option<String>,
     refreshed: String,
@@ -60,6 +63,7 @@ struct Selection {
     project_id: Option<String>,
     task_id: Option<String>,
     verification_id: Option<String>,
+    review_id: Option<String>,
 }
 
 async fn call(dir: &Path, operation: Operation) -> Result<Value> {
@@ -204,6 +208,28 @@ async fn snapshot(dir: &Path, selection: &Selection) -> Result<Snapshot> {
             dir,
             Operation::VerificationGet {
                 verification_id: verification_id.clone(),
+            },
+        )
+        .await?;
+    }
+    data.reviews = pages(dir, |after| Operation::ReviewsList {
+        task_id: None,
+        project_id: id.clone(),
+        after,
+        limit: 100,
+    })
+    .await?;
+    data.reviews.reverse();
+    if let Some(review_id) = &selection.review_id
+        && data
+            .reviews
+            .iter()
+            .any(|r| r["id"].as_str() == Some(review_id.as_str()))
+    {
+        data.review_detail = call(
+            dir,
+            Operation::ReviewGet {
+                review_id: review_id.clone(),
             },
         )
         .await?;
@@ -390,6 +416,7 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
         5 => &data.accounts,
         6 => &data.activity,
         7 => &data.checks,
+        8 => &data.reviews,
         _ => &data.projects,
     };
     if tab == 0 {
@@ -422,7 +449,9 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
             Line::raw("Describe a task objective and acceptance criteria, then mark it ready."),
             Line::raw("Start Codex from Tasks. Inspect retained output in Workers."),
             Line::raw(""),
-            Line::raw("a Project · n Task · t Ready · r Codex · v Check · s Stop owned run"),
+            Line::raw(
+                "a Project · n Task · t Ready · r Codex · v Check · e Assess · s Stop owned run",
+            ),
         ];
         if let Some(worker) = data.workers.first() {
             lines.push(Line::raw(""));
@@ -461,6 +490,11 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
                     3 => format!("{}  {}", field(item, "name"), field(item, "status")),
                     4 => format!("{}  {}", field(item, "id"), field(item, "created_at")),
                     5 => format!("{}  {}", field(item, "login"), field(item, "status")),
+                    8 => format!(
+                        "{} · criterion {}",
+                        field(item, "decision"),
+                        field(item, "criterion_index")
+                    ),
                     7 => format!(
                         "{}  {}",
                         field(item, "status"),
@@ -496,6 +530,9 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
         }
         if tab == 7 && data.check_detail["id"] == item["id"] && !item.is_null() {
             item = data.check_detail.clone();
+        }
+        if tab == 8 && data.review_detail["id"] == item["id"] && !item.is_null() {
+            item = data.review_detail.clone();
         }
         let mut lines = if item.is_null() {
             vec![
@@ -571,7 +608,7 @@ fn draw(frame: &mut Frame, data: &Snapshot, tab: usize, selected: usize, scroll:
         format!(" {} · q quit", clean(error))
     } else {
         format!(
-            " a project  n task  t ready  r run  v check  s stop  p switch  q quit | {}",
+            " a project  n task  t ready  r run  v check  e assess  s stop  p switch  q quit | {}",
             data.refreshed
         )
     };
@@ -691,6 +728,15 @@ fn interactive(
                         tab = 1;
                         scroll = 0;
                     }
+                    if effect.show_reviews {
+                        tab = 8;
+                        selected = 0;
+                        scroll = 0;
+                    }
+                    if let Some(plan) = effect.review_plan {
+                        form = Some(Form::review(plan));
+                        continue;
+                    }
                     if effect.show_checks {
                         tab = 7;
                         selected = 0;
@@ -724,6 +770,7 @@ fn interactive(
                 project_id: Some(id),
                 task_id: None,
                 verification_id: None,
+                review_id: None,
             });
         }
         if tab == 1
@@ -752,9 +799,19 @@ fn interactive(
         } else {
             None
         };
+        let viewed_review = if tab == 8 {
+            data.reviews
+                .get(selected)
+                .and_then(|r| r["id"].as_str())
+                .map(str::to_owned)
+        } else {
+            None
+        };
         project_tx.send_if_modified(|selection| {
-            let changed =
-                selection.verification_id != viewed_check || selection.task_id != viewed_task;
+            let changed = selection.verification_id != viewed_check
+                || selection.task_id != viewed_task
+                || selection.review_id != viewed_review;
+            selection.review_id = viewed_review;
             selection.verification_id = viewed_check;
             selection.task_id = viewed_task;
             changed
@@ -828,7 +885,7 @@ fn interactive(
         if key.kind != KeyEventKind::Press {
             continue;
         }
-        let opening_action = matches!(key.code, KeyCode::Char('a' | 'n' | 't' | 'r' | 'v'));
+        let opening_action = matches!(key.code, KeyCode::Char('a' | 'n' | 't' | 'r' | 'v' | 'e'));
         if opening_action && data.error.is_some() {
             notice = "Runtime is unavailable; wait for reconnection before changing state.".into();
             continue;
@@ -875,7 +932,7 @@ fn interactive(
                     notice = "Select a task in Tasks first.".into();
                 }
             }
-            KeyCode::Char('v') => {
+            KeyCode::Char(key @ ('v' | 'e')) => {
                 let worker = if tab == 2 {
                     data.workers.get(selected)
                 } else if tab == 7 {
@@ -883,6 +940,12 @@ fn interactive(
                         data.workers
                             .iter()
                             .find(|worker| worker["id"] == check["execution_id"])
+                    })
+                } else if tab == 8 {
+                    data.reviews.get(selected).and_then(|review| {
+                        data.workers
+                            .iter()
+                            .find(|worker| worker["id"] == review["execution_id"])
                     })
                 } else {
                     selected_task(&data, tab, selected).and_then(|task| {
@@ -895,15 +958,25 @@ fn interactive(
                     let id = uuid::Uuid::new_v4().to_string();
                     let command = actions::CommandRequest {
                         id: id.clone(),
-                        action: actions::Action::DiscoverChecks {
-                            execution_id: field(worker, "id"),
+                        action: if key == 'e' {
+                            actions::Action::DiscoverReview {
+                                execution_id: field(worker, "id"),
+                            }
+                        } else {
+                            actions::Action::DiscoverChecks {
+                                execution_id: field(worker, "id"),
+                            }
                         },
                     };
                     match command_tx.try_send(command) {
                         Ok(()) => {
-                            form = Some(Form::loading_checks(id));
+                            let mut loading = Form::loading_checks(id);
+                            if key == 'e' {
+                                loading.set_review_loading();
+                            }
+                            form = Some(loading);
                             notice =
-                                "Discovering declared checks; no project command is being executed."
+                                "Reading retained output and evidence; no project command is being executed."
                                     .into()
                         }
                         Err(_) => notice = "Action queue is busy; try again.".into(),
@@ -956,7 +1029,7 @@ fn interactive(
                 selected = 0;
                 scroll = 0;
             }
-            KeyCode::Char(c @ '1'..='8') => {
+            KeyCode::Char(c @ '1'..='9') => {
                 tab = (c as usize) - ('1' as usize);
                 selected = 0;
                 scroll = 0;
@@ -970,6 +1043,7 @@ fn interactive(
                     5 => data.accounts.len(),
                     6 => data.activity.len(),
                     7 => data.checks.len(),
+                    8 => data.reviews.len(),
                     _ => 0,
                 };
                 selected = (selected + 1).min(count.saturating_sub(1));
@@ -992,6 +1066,7 @@ fn interactive(
                         .map(str::to_owned),
                     task_id: None,
                     verification_id: None,
+                    review_id: None,
                 });
                 selected = 0;
                 scroll = 0;

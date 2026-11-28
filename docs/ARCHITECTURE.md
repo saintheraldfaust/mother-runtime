@@ -137,3 +137,10 @@ The runtime owns source snapshots and check records; command execution remains
 outside the service. Active check records block new worker leases and worktree
 cleanup. Read [verification semantics](VERIFICATION.md) for snapshot bounds,
 freshness, trust and the currently implemented record-only boundary.
+
+
+Output assessments are stored in the canonical service as immutable criterion
+records. They reference task/worker revisions, a bounded source digest, current
+passing checks and explicit operator reasoning. Replacement requires the expected
+predecessor; creation, project revision, audit and retry cache are transactional.
+CLI and TUI submit through IPC; MCP exposes reads only. See [assessments](REVIEWS.md).

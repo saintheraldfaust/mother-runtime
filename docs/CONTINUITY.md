@@ -127,3 +127,10 @@ policy and read-only GitHub identity revisions are stored, but independent
 execution, verified test/review/approval evidence, full execution snapshots,
 exports, retention, and backup remain unfinished. Mother does not transfer proprietary conversations or hidden
 model reasoning.
+
+
+Output assessment history survives client and service restarts and is discoverable
+through `mother_reviews_list` / `mother_review_get`. Inspect rechecks source and
+revision freshness. Handoff snapshots do not yet embed assessment records; retrieve
+them explicitly for the task. Decisions remain local operator assessments with
+separate historical and freshness fields. See [output assessments](REVIEWS.md).

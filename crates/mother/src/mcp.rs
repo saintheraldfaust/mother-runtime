@@ -226,6 +226,21 @@ struct WorkerExecutionsPage {
 }
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct ReviewId {
+    review_id: String,
+}
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReviewPage {
+    task_id: Option<String>,
+    project_id: Option<String>,
+    #[serde(default)]
+    after: u64,
+    #[serde(default = "default_limit")]
+    limit: u32,
+}
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct VerificationId {
     verification_id: String,
 }
@@ -430,6 +445,16 @@ fn tools() -> Vec<Tool> {
         tool::<WorkerExecutionId>(
             "mother_worker_execution_get",
             "Read one worker lease, its workspace, process, bounded artifact evidence, revision, expiry, task state and explicit limits.",
+            true,
+        ),
+        tool::<ReviewId>(
+            "mother_review_get",
+            "Read a local operator assessment and current source freshness. Does not authenticate a human or independently verify behavior.",
+            true,
+        ),
+        tool::<ReviewPage>(
+            "mother_reviews_list",
+            "List criterion assessments and supersession provenance. Collection freshness is not rechecked. No review-write capability is exposed.",
             true,
         ),
         tool::<VerificationId>(
@@ -819,6 +844,27 @@ impl ServerHandler for Bridge {
                 (
                     Operation::WorkerExecutionGet {
                         execution_id: p.execution_id,
+                    },
+                    None,
+                )
+            }
+            "mother_review_get" => {
+                let p: ReviewId = parse(args)?;
+                (
+                    Operation::ReviewGet {
+                        review_id: p.review_id,
+                    },
+                    None,
+                )
+            }
+            "mother_reviews_list" => {
+                let p: ReviewPage = parse(args)?;
+                (
+                    Operation::ReviewsList {
+                        task_id: p.task_id,
+                        project_id: p.project_id,
+                        after: p.after,
+                        limit: p.limit,
                     },
                     None,
                 )

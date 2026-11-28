@@ -245,3 +245,13 @@ Discovery is read-only, and no-check projects receive no passing record. Check
 cancellation only signals a child supervisor still owned by that dashboard process.
 Detached checks cannot be adopted for signaling through stored metadata. Terminal
 fixtures verify owned cancellation, detachment and cross-session cancellation rejection.
+
+
+Output assessments are append-only local operator records bound to task/worker
+revisions, a bounded source digest and scoped current passing check references.
+They require an explicit reason and optimistic predecessor checks; record, audit,
+project revision and retry response are transactional. Same-UID callers can submit
+assessments, so these do not establish human identity, independent review, software
+correctness or permission to integrate code. MCP exposes reads only. Historical
+acceptances can become stale and never automatically complete tasks. See
+[output assessment limits](REVIEWS.md).

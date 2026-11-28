@@ -82,6 +82,9 @@ handling are not part of this slice.
 Verification progress: durable command-check records, bounded source snapshots,
 project check discovery, owner-run process execution and read-only MCP access are
 implemented and tested. The TUI now exposes command review, check execution, cancellation and source-freshness results.
-Next bind appropriate evidence to specific acceptance criteria and explicit review;
-then add safe integration of reviewed worktree changes into the project repository.
+Criterion-level local operator assessments now bind explicit decisions and reasons
+to current command evidence, task/worker revisions and covered source. They preserve
+replacements and expose freshness through CLI, MCP reads and the TUI. Next add safe
+integration of reviewed worktree changes into the project repository and reconcile
+task completion without treating these assessments as authenticated human approval.
 Passing a command does not satisfy natural-language criteria or approve a task.

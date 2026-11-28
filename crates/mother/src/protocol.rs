@@ -187,6 +187,19 @@ pub enum Operation {
         after: u64,
         limit: u32,
     },
+    ReviewPreview {
+        execution_id: String,
+    },
+    ReviewRecord(crate::reviews::ReviewInput),
+    ReviewGet {
+        review_id: String,
+    },
+    ReviewsList {
+        task_id: Option<String>,
+        project_id: Option<String>,
+        after: u64,
+        limit: u32,
+    },
     WorkerRecover,
 }
 
@@ -220,6 +233,7 @@ impl Operation {
                 | Self::VerificationAttach(_)
                 | Self::VerificationFinish(_)
                 | Self::VerificationAbandon(_)
+                | Self::ReviewRecord(_)
                 | Self::WorkerRecover
         )
     }

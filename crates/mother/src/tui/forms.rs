@@ -41,6 +41,9 @@ pub(super) enum Kind {
     StopCheck {
         supervisor_pid: u32,
     },
+    Review {
+        plan: serde_json::Value,
+    },
     Info,
     Quit,
 }
@@ -278,6 +281,37 @@ impl Form {
         form.pending = true;
         form
     }
+    pub fn set_review_loading(&mut self) {
+        self.title = "Loading output assessment";
+        self.help = "Reading criteria, current evidence and retained source. No assessment has been recorded.";
+    }
+    pub fn review(plan: serde_json::Value) -> Self {
+        let criterion = plan["criteria"]
+            .as_array()
+            .and_then(|c| {
+                c.iter()
+                    .find(|c| c["current"] != true || c["decision"] != "accept")
+            })
+            .and_then(|c| c["index"].as_u64())
+            .unwrap_or(0);
+        let evidence = if plan["checks"].as_array().is_some_and(|v| !v.is_empty()) {
+            "1"
+        } else {
+            ""
+        };
+        let fields = vec![
+            Input::new(
+                "Criterion index (0 = objective)",
+                criterion.to_string(),
+                false,
+                2,
+            ),
+            Input::new("Decision (accept / reject)", "accept".into(), false, 6),
+            Input::new("Assessment reason", String::new(), true, 2048),
+            Input::new("Check evidence number", evidence.into(), false, 1),
+        ];
+        Self::new(Kind::Review {plan},"Assess worker output","Record an explicit local operator assessment; this does not complete the task or apply files.".into(),"Review the criterion and retained output. Accept requires a passing check plus your reason explaining its relevance and any manual inspection. Ctrl-Up/Down scrolls; Ctrl-S records.",fields)
+    }
     pub fn checks(plan: serde_json::Value) -> Result<Self> {
         let checks: Vec<crate::verification::CheckCommand> =
             serde_json::from_value(plan["checks"].clone())?;
@@ -347,7 +381,8 @@ impl Form {
         if self.pending {
             return;
         }
-        if matches!(self.kind, Kind::Verify { .. }) && key.modifiers.contains(KeyModifiers::CONTROL)
+        if matches!(self.kind, Kind::Verify { .. } | Kind::Review { .. })
+            && key.modifiers.contains(KeyModifiers::CONTROL)
         {
             match key.code {
                 KeyCode::Down => {
@@ -403,6 +438,56 @@ impl Form {
     pub fn command(&self) -> Result<CommandRequest> {
         let value = |index: usize| self.fields[index].value.trim().to_owned();
         let operation = match &self.kind {
+            Kind::Review { plan } => {
+                let index = value(0)
+                    .parse::<u32>()
+                    .map_err(|_| Error::Invalid("invalid criterion index".into()))?;
+                let criterion = plan["criteria"]
+                    .as_array()
+                    .and_then(|c| c.get(index as usize))
+                    .ok_or_else(|| Error::Invalid("choose a listed criterion index".into()))?;
+                let decision = match value(1).as_str() {
+                    "accept" => crate::reviews::ReviewDecision::Accept,
+                    "reject" => crate::reviews::ReviewDecision::Reject,
+                    _ => return Err(Error::Invalid("decision must be accept or reject".into())),
+                };
+                if value(2).is_empty() {
+                    return Err(Error::Invalid("an assessment reason is required".into()));
+                }
+                let ids = if value(3).is_empty() {
+                    vec![]
+                } else {
+                    let index = value(3)
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(|n| n.checked_sub(1))
+                        .ok_or_else(|| Error::Invalid("choose a listed evidence number".into()))?;
+                    vec![
+                        plan["checks"]
+                            .as_array()
+                            .and_then(|c| c.get(index))
+                            .and_then(|c| c["id"].as_str())
+                            .ok_or_else(|| Error::Invalid("unknown check evidence number".into()))?
+                            .to_owned(),
+                    ]
+                };
+                if decision == crate::reviews::ReviewDecision::Accept && ids.is_empty() {
+                    return Err(Error::Invalid(
+                        "accept requires current passing check evidence".into(),
+                    ));
+                }
+                Some(Operation::ReviewRecord(crate::reviews::ReviewInput {
+                    execution_id: plan["execution_id"].as_str().unwrap().into(),
+                    criterion_index: index,
+                    decision,
+                    reason: value(2),
+                    verification_ids: ids,
+                    expected_task_revision: plan["task_revision"].as_u64().unwrap(),
+                    expected_worker_revision: plan["worker_revision"].as_u64().unwrap(),
+                    expected_snapshot: plan["snapshot"]["digest"].as_str().unwrap().into(),
+                    expected_review_id: criterion["latest_review_id"].as_str().map(str::to_owned),
+                }))
+            }
             Kind::Project => {
                 let repository = value(1);
                 if value(0).is_empty() || !std::path::Path::new(&repository).is_absolute() {
@@ -651,6 +736,47 @@ impl Form {
                     ),
                 sections[2],
             );
+        } else if let Kind::Review { plan } = &self.kind {
+            let mut lines = vec![
+                Line::raw(clean(&format!(
+                    "Worktree: {}",
+                    plan["worktree"].as_str().unwrap_or_default()
+                ))),
+                Line::raw(format!("Source digest: {}", plan["snapshot"]["digest"])),
+                Line::raw("Criteria and latest assessments:"),
+            ];
+            for c in plan["criteria"].as_array().into_iter().flatten() {
+                lines.push(Line::raw(clean(&format!(
+                    "{}: {} · decision={} current={}",
+                    c["index"],
+                    c["text"].as_str().unwrap_or_default(),
+                    c["decision"],
+                    c["current"]
+                ))));
+            }
+            lines.push(Line::raw("Current passing check evidence:"));
+            for (index, c) in plan["checks"].as_array().into_iter().flatten().enumerate() {
+                lines.push(Line::raw(clean(&format!(
+                    "{}: {}",
+                    index + 1,
+                    c["command"]
+                ))));
+            }
+            lines.push(Line::raw(format!(
+                "Assessment reason: {}",
+                clean(&self.fields[2].value)
+            )));
+            frame.render_widget(
+                Paragraph::new(lines)
+                    .wrap(Wrap { trim: false })
+                    .scroll((self.review_scroll, 0))
+                    .block(
+                        Block::default()
+                            .borders(Borders::ALL)
+                            .title(" Criterion review "),
+                    ),
+                sections[2],
+            );
         } else if let Some(input) = self.fields.get(self.focused) {
             let mut shown = input.value.clone();
             shown.insert(input.cursor, '▌');
@@ -837,5 +963,41 @@ mod tests {
         let loading = Form::loading_checks("request".into());
         assert_eq!(loading.id, "request");
         assert!(!loading.submit_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)));
+    }
+    #[test]
+    fn criterion_form_requires_explicit_reason_and_binds_reviewed_evidence() {
+        let plan = serde_json::json!({"execution_id":"execution","task_revision":7,"worker_revision":4,"snapshot":{"digest":"a".repeat(64)},"criteria":[{"index":0,"text":"Build a landing page","latest_review_id":null,"current":false}],"checks":[{"id":"check","command":{"name":"test"}}]});
+        let mut form = Form::review(plan);
+        assert!(
+            form.command().is_err(),
+            "never accept without an explicit reason"
+        );
+        form.fields[2].value = "Inspected the page against the objective.".into();
+        let first = form.command().unwrap();
+        let second = form.command().unwrap();
+        assert_eq!(first.id, second.id);
+        let Action::Submit(request) = first.action else {
+            panic!("expected canonical submission")
+        };
+        let Operation::ReviewRecord(input) = request.operation else {
+            panic!("expected review")
+        };
+        assert_eq!(input.criterion_index, 0);
+        assert_eq!(input.verification_ids, vec!["check"]);
+        assert_eq!(input.expected_task_revision, 7);
+        assert_eq!(input.expected_worker_revision, 4);
+        assert_eq!(input.expected_snapshot, "a".repeat(64));
+        let mut terminal = Terminal::new(TestBackend::new(120, 35)).unwrap();
+        terminal.draw(|frame| form.render(frame)).unwrap();
+        assert!(format!("{:?}", terminal.backend().buffer()).contains("Build a landing page"));
+        form.fields[3].value.clear();
+        assert!(form.command().is_err());
+        form.fields[1].value = "reject".into();
+        assert!(
+            form.command().is_ok(),
+            "rejection can record a manual finding without a passing check"
+        );
+        form.fields[0].value = "17".into();
+        assert!(form.command().is_err());
     }
 }

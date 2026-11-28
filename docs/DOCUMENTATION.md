@@ -12,6 +12,7 @@ external-source content, not automatically by its filename.
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Public — Public component boundaries, storage and IPC behavior; no operational records. |
 | [CODEX.md](CODEX.md) | Public — Public Codex setup, authentication boundary and sanitized verification scope; no operational records. |
+| [REVIEWS.md](REVIEWS.md) | Public — Criterion-level local operator assessments, provenance, freshness, interfaces and explicit trust limits; no operational records. |
 | [VERIFICATION.md](VERIFICATION.md) | Public — Public verification record, bounded snapshot and freshness semantics; no operational results or logs. |
 | [TUI.md](TUI.md) | Public — Public dashboard controls, live-read behavior and limits. |
 | [DECISIONS/0012-outcome-driven-tasks.md](DECISIONS/0012-outcome-driven-tasks.md) | Public — Public outcome-driven intake, legacy compatibility and file-evidence limits. |

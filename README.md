@@ -91,6 +91,10 @@ See [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md),
 [roadmap](docs/ROADMAP.md) and [development status](development-status.toml) for
 implementation details and remaining work.
 
+Criterion-level [output assessments](docs/REVIEWS.md) connect explicit local operator
+decisions to current command evidence and source revisions. The TUI exposes them
+through **e** and **Reviews (9)**. They do not complete tasks or apply worktree changes.
+
 ## License
 
 [Apache License 2.0](LICENSE).

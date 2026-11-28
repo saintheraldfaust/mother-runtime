@@ -472,4 +472,240 @@ mod tests {
             .unwrap();
         assert_eq!(count, 0);
     }
+    fn review_input(
+        store: &mut Store,
+        execution: &str,
+        check: &str,
+        index: u32,
+    ) -> crate::reviews::ReviewInput {
+        let plan = store
+            .execute(&request(Operation::ReviewPreview {
+                execution_id: execution.into(),
+            }))
+            .unwrap();
+        crate::reviews::ReviewInput {execution_id:execution.into(),criterion_index:index,decision:crate::reviews::ReviewDecision::Accept,reason:"Inspected the retained output against this criterion; attached check supports the assessment.".into(),verification_ids:vec![check.into()],expected_task_revision:plan["task_revision"].as_u64().unwrap(),expected_worker_revision:plan["worker_revision"].as_u64().unwrap(),expected_snapshot:plan["snapshot"]["digest"].as_str().unwrap().into(),expected_review_id:plan["criteria"][index as usize]["latest_review_id"].as_str().map(str::to_owned)}
+    }
+    #[test]
+    fn criterion_reviews_require_fresh_scoped_checks_and_preserve_replacements() {
+        let (dir, _lock, mut store, execution, worktree) = fixture();
+        let start = start_input(&mut store, &execution);
+        let run = store
+            .execute(&request(Operation::VerificationStart(start)))
+            .unwrap();
+        assert!(
+            store
+                .execute(&request(Operation::ReviewPreview {
+                    execution_id: execution.clone()
+                }))
+                .is_err(),
+            "active check cannot be reviewed"
+        );
+        let checked = finish_check(dir.path(), &mut store, &run);
+        let check = checked["id"].as_str().unwrap();
+        let input = review_input(&mut store, &execution, check, 0);
+        for mode in 0..5 {
+            let mut invalid = input.clone();
+            match mode {
+                0 => invalid.verification_ids.clear(),
+                1 => invalid.criterion_index = 99,
+                2 => invalid.reason = " ".into(),
+                3 => invalid.verification_ids.push(check.into()),
+                _ => invalid.expected_task_revision += 1,
+            }
+            assert!(
+                store
+                    .execute(&request(Operation::ReviewRecord(invalid)))
+                    .is_err()
+            );
+        }
+        let first = request(Operation::ReviewRecord(input.clone()));
+        let accepted = store.execute(&first).unwrap();
+        assert_eq!(store.execute(&first).unwrap(), accepted);
+        assert_eq!(
+            accepted["output_assessed_accepted"], false,
+            "objective alone does not assess all criteria"
+        );
+        assert!(
+            store
+                .execute(&request(Operation::ReviewRecord(input)))
+                .is_err(),
+            "concurrent old review loses"
+        );
+        let mobile = review_input(&mut store, &execution, check, 1);
+        let accepted_mobile = store
+            .execute(&request(Operation::ReviewRecord(mobile)))
+            .unwrap();
+        assert_eq!(accepted_mobile["output_assessed_accepted"], true);
+        assert_eq!(accepted_mobile["human_identity_verified"], false);
+        assert_eq!(accepted_mobile["behavioral_correctness_verified"], false);
+        assert_eq!(accepted_mobile["task_completed"], false);
+        let mut reject = review_input(&mut store, &execution, check, 0);
+        reject.decision = crate::reviews::ReviewDecision::Reject;
+        reject.verification_ids.clear();
+        reject.reason = "Manual inspection found an unmet objective.".into();
+        let rejected = store
+            .execute(&request(Operation::ReviewRecord(reject)))
+            .unwrap();
+        assert_eq!(rejected["supersedes"], accepted["id"]);
+        assert_eq!(rejected["output_assessed_accepted"], false);
+        let historical = store
+            .execute(&request(Operation::ReviewGet {
+                review_id: accepted["id"].as_str().unwrap().into(),
+            }))
+            .unwrap();
+        assert_eq!(historical["decision"], "accept");
+        assert_eq!(historical["latest_for_criterion"], false);
+        let stale = review_input(&mut store, &execution, check, 0);
+        std::fs::write(worktree.join("index.html"), "changed").unwrap();
+        assert!(
+            store
+                .execute(&request(Operation::ReviewRecord(stale)))
+                .is_err()
+        );
+        let historical = store
+            .execute(&request(Operation::ReviewGet {
+                review_id: accepted_mobile["id"].as_str().unwrap().into(),
+            }))
+            .unwrap();
+        assert_eq!(historical["freshness"], "stale_or_unavailable");
+        assert_eq!(historical["output_assessed_accepted"], false);
+        let task = store
+            .execute(&request(Operation::TaskGet {
+                task_id: checked["task_id"].as_str().unwrap().into(),
+            }))
+            .unwrap();
+        assert_eq!(task["state"], "awaiting_input");
+    }
+    #[test]
+    fn review_audit_failure_rolls_back_record_project_revision_and_retry_key() {
+        let (dir, _lock, mut store, execution, _) = fixture();
+        let start = start_input(&mut store, &execution);
+        let run = store
+            .execute(&request(Operation::VerificationStart(start)))
+            .unwrap();
+        let checked = finish_check(dir.path(), &mut store, &run);
+        let input = review_input(&mut store, &execution, checked["id"].as_str().unwrap(), 0);
+        let req = request(Operation::ReviewRecord(input));
+        let before: i64 = store
+            .connection
+            .query_row("SELECT revision FROM projects", [], |r| r.get(0))
+            .unwrap();
+        store.connection.execute_batch("CREATE TRIGGER fail_review_event BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT,'injected'); END;").unwrap();
+        assert!(store.execute(&req).is_err());
+        assert_eq!(
+            store
+                .connection
+                .query_row("SELECT count(*) FROM output_reviews", [], |r| r
+                    .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            store
+                .connection
+                .query_row("SELECT revision FROM projects", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            before
+        );
+        store
+            .connection
+            .execute_batch("DROP TRIGGER fail_review_event")
+            .unwrap();
+        let review = store.execute(&req).unwrap();
+        assert_eq!(store.execute(&req).unwrap(), review);
+        assert!(
+            store
+                .connection
+                .execute("DELETE FROM output_reviews", [])
+                .is_err()
+        );
+        assert!(
+            store
+                .connection
+                .execute("UPDATE output_reviews SET reason='changed'", [])
+                .is_err()
+        );
+    }
+    #[test]
+    fn reviews_reject_checks_from_other_executions_and_stale_task_revisions() {
+        let (dir, _lock, mut store, execution, worktree) = fixture();
+        let start = start_input(&mut store, &execution);
+        let run = store
+            .execute(&request(Operation::VerificationStart(start)))
+            .unwrap();
+        let checked = finish_check(dir.path(), &mut store, &run);
+        let mut input = review_input(&mut store, &execution, checked["id"].as_str().unwrap(), 0);
+        store
+            .connection
+            .execute("UPDATE tasks SET revision=revision+1", [])
+            .unwrap();
+        let plan = store
+            .execute(&request(Operation::ReviewPreview {
+                execution_id: execution.clone(),
+            }))
+            .unwrap();
+        input.expected_task_revision = plan["task_revision"].as_u64().unwrap();
+        assert!(
+            store
+                .execute(&request(Operation::ReviewRecord(input)))
+                .is_err(),
+            "old passing check cannot accept a new revision"
+        );
+        std::fs::write(worktree.join("index.html"), "changed").unwrap();
+        let input = review_input(&mut store, &execution, checked["id"].as_str().unwrap(), 0);
+        assert!(
+            store
+                .execute(&request(Operation::ReviewRecord(input)))
+                .is_err()
+        );
+        let other = Uuid::new_v4().to_string();
+        let other_path = config::worker_execution_dir(dir.path(), &other)
+            .unwrap()
+            .join("worktree");
+        std::fs::create_dir(&other_path).unwrap();
+        store.connection.execute("INSERT INTO worker_executions(id,task_id,project_id,worker_label,adapter,status,revision,attempt,lease_seconds,lease_expires_at,heartbeat_at) SELECT ?1,task_id,project_id,'other','mock','released',4,2,120,'2026-01-01','2026-01-01' FROM worker_executions WHERE id=?2",params![other,execution]).unwrap();
+        store.connection.execute("INSERT INTO worker_workspaces(id,execution_id,path,base_commit,status) VALUES(?1,?2,?3,?4,'ready')",params![Uuid::new_v4().to_string(),other,other_path.canonicalize().unwrap().to_str().unwrap(),"a".repeat(40)]).unwrap();
+        let input = review_input(&mut store, &other, checked["id"].as_str().unwrap(), 0);
+        assert!(
+            store
+                .execute(&request(Operation::ReviewRecord(input)))
+                .is_err()
+        );
+    }
+    #[test]
+    fn schema_twelve_upgrade_preserves_existing_checks_and_retry_responses() {
+        let (dir, _lock, mut store, execution, _) = fixture();
+        let start = request(Operation::VerificationStart(start_input(
+            &mut store, &execution,
+        )));
+        let run = store.execute(&start).unwrap();
+        let checked = finish_check(dir.path(), &mut store, &run);
+        store
+            .connection
+            .execute_batch("DROP TABLE output_reviews; PRAGMA user_version=12;")
+            .unwrap();
+        drop(store);
+        let mut upgraded = Store::open(dir.path()).unwrap();
+        assert_eq!(upgraded.execute(&start).unwrap(), run);
+        let inspected = upgraded
+            .execute(&request(Operation::VerificationGet {
+                verification_id: checked["id"].as_str().unwrap().into(),
+            }))
+            .unwrap();
+        assert_eq!(inspected["status"], "passed");
+        assert_eq!(inspected["evidence_current"], true);
+        let plan = upgraded
+            .execute(&request(Operation::ReviewPreview {
+                execution_id: execution,
+            }))
+            .unwrap();
+        assert_eq!(plan["criteria"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            upgraded
+                .connection
+                .pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
+                .unwrap(),
+            13
+        );
+    }
 }
