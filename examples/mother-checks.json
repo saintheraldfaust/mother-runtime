@@ -1,0 +1,9 @@
+{
+  "checks": [
+    {
+      "name": "test",
+      "argv": ["python3", "-m", "unittest", "discover"],
+      "timeout_seconds": 120
+    }
+  ]
+}

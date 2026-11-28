@@ -2,7 +2,7 @@ format_version = 1
 updated_on = "2026-11-28"
 directive = "MOTHER.md"
 milestone = "Outcome-driven task intake, optional file constraints, discovered artifact evidence and terminal project/task/Codex execution controls"
-next_objective = "Add owner-run check discovery/execution and CLI, MCP and TUI access on top of durable verification records"
+next_objective = "Expose project-check selection, execution and result freshness in the TUI"
 
 [implemented]
 cargo_workspace = true
@@ -90,11 +90,11 @@ provider_repository_mutation_claim = "not_guaranteed"
 provider_credentials_host_managed = true
 
 [verification]
-scope = "Verification foundation: 54 unit and 22 process tests; command runner and real VS Code workflow remain pending"
+scope = "54 unit and 25 process tests; real local check execution and MCP reads verified; real VS Code/browser workflow remains pending"
 platform = "macOS"
 rustc = "1.97.1"
 unit_tests = 54
-process_integration_tests = 22
+process_integration_tests = 25
 format_check_passed = true
 strict_clippy_passed = true
 workspace_tests_passed = true
@@ -314,4 +314,15 @@ freshness_recheck = true
 active_checks_block_cleanup_and_worker_leases = true
 workspace_tests_passed = 76
 command_execution_implemented = false
+behavioral_acceptance_implemented = false
+
+[check_runner_2026_11_28]
+project_script_and_manifest_discovery = true
+owner_run_process_execution = true
+private_bounded_logs = true
+timeout_and_signal_cancellation = true
+stale_source_results_rejected = true
+read_only_mcp_tools_and_resource = true
+workspace_tests_passed = 79
+tui_controls_implemented = false
 behavioral_acceptance_implemented = false

@@ -69,7 +69,7 @@ review.
 Current vertical slice: outcome-driven task intake, optional advanced file constraints,
 discovered artifact observations and TUI project/task/Codex controls. Regression and
 scripted terminal tests pass with fixtures. Next exercise the real VS Code project
-workflow, then implement outcome/test-evidence reconciliation and stronger isolation.
+workflow, then extend verified command evidence into outcome reconciliation and stronger isolation.
 Keep GitHub writes, credential brokering and independent review separate until their
 boundaries are verified. See [Codex](CODEX.md) and [TUI](TUI.md).
 
@@ -78,3 +78,8 @@ Performance targets remain targets until representative benchmarks are recorded.
 Backups/restores, retention, export, encryption/redaction, installers, launchd,
 remote transports, sandbox isolation, independent spend metering, and credential
 handling are not part of this slice.
+
+Verification progress: durable command-check records, bounded source snapshots,
+project check discovery, owner-run process execution and read-only MCP access are
+implemented and tested. The next step exposes check selection and results in the TUI.
+Passing a command does not satisfy natural-language criteria or approve a task.

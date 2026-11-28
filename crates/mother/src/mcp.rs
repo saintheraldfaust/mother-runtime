@@ -226,6 +226,22 @@ struct WorkerExecutionsPage {
 }
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct VerificationId {
+    verification_id: String,
+}
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct VerificationPage {
+    task_id: Option<String>,
+    project_id: Option<String>,
+    execution_id: Option<String>,
+    #[serde(default)]
+    after: u64,
+    #[serde(default = "default_limit")]
+    limit: u32,
+}
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct WorkerHistoryPage {
     execution_id: String,
     #[serde(default)]
@@ -414,6 +430,16 @@ fn tools() -> Vec<Tool> {
         tool::<WorkerExecutionId>(
             "mother_worker_execution_get",
             "Read one worker lease, its workspace, process, bounded artifact evidence, revision, expiry, task state and explicit limits.",
+            true,
+        ),
+        tool::<VerificationId>(
+            "mother_verification_get",
+            "Read a command-check record and recheck its bounded source freshness. Does not execute commands or certify behavioral acceptance.",
+            true,
+        ),
+        tool::<VerificationPage>(
+            "mother_verifications_list",
+            "List recorded command checks with historical status. Freshness is not rechecked in collection reads; no raw logs or execution capability are exposed.",
             true,
         ),
         tool::<WorkerHistoryPage>(
@@ -797,6 +823,28 @@ impl ServerHandler for Bridge {
                     None,
                 )
             }
+            "mother_verification_get" => {
+                let p: VerificationId = parse(args)?;
+                (
+                    Operation::VerificationGet {
+                        verification_id: p.verification_id,
+                    },
+                    None,
+                )
+            }
+            "mother_verifications_list" => {
+                let p: VerificationPage = parse(args)?;
+                (
+                    Operation::VerificationsList {
+                        task_id: p.task_id,
+                        project_id: p.project_id,
+                        execution_id: p.execution_id,
+                        after: p.after,
+                        limit: p.limit,
+                    },
+                    None,
+                )
+            }
             "mother_worker_execution_history" => {
                 let p: WorkerHistoryPage = parse(args)?;
                 (
@@ -876,6 +924,11 @@ impl ServerHandler for Bridge {
                 )
                 .with_mime_type("application/json"),
                 ResourceTemplate::new(
+                    "mother://verifications/{verification_id}",
+                    "Command-check record and current source freshness",
+                )
+                .with_mime_type("application/json"),
+                ResourceTemplate::new(
                     "mother://worker-executions/{execution_id}",
                     "Worker execution lease and task coordination state",
                 )
@@ -933,6 +986,14 @@ fn resource_operation(uri: &str) -> std::result::Result<Operation, ErrorData> {
     {
         return Ok(Operation::GithubIdentityGet {
             identity_id: id.into(),
+        });
+    }
+    if let Some(id) = uri.strip_prefix("mother://verifications/")
+        && let Ok(value) = uuid::Uuid::parse_str(id)
+        && value.to_string() == id
+    {
+        return Ok(Operation::VerificationGet {
+            verification_id: id.into(),
         });
     }
     if let Some(id) = uri.strip_prefix("mother://worker-executions/")

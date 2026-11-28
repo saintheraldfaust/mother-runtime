@@ -396,7 +396,7 @@ async fn mcp_shared_state_scenario() {
         rmcp::model::ProtocolVersion::V_2025_11_25
     );
     let tools = a.list_all_tools().await.unwrap();
-    assert_eq!(tools.len(), 33);
+    assert_eq!(tools.len(), 35);
     assert!(tools.iter().all(|t| t.output_schema.is_some()));
     let write_tool = tools
         .iter()
@@ -504,7 +504,7 @@ async fn mcp_shared_state_scenario() {
         "CLI test failed"
     );
     assert_eq!(b.list_all_resources().await.unwrap().len(), 1);
-    assert_eq!(b.list_all_resource_templates().await.unwrap().len(), 7);
+    assert_eq!(b.list_all_resource_templates().await.unwrap().len(), 8);
     let resource = b
         .read_resource(rmcp::model::ReadResourceRequestParams::new(format!(
             "mother://projects/{id}/context"
@@ -2816,4 +2816,347 @@ async fn outcome_and_objective_only_tasks_round_trip_across_mcp_clients_and_rest
     a.cancel().await.unwrap();
     b.cancel().await.unwrap();
     restarted.stop();
+}
+
+#[tokio::test]
+async fn owner_run_checks_record_real_exit_status_logs_staleness_and_mcp_reads() {
+    let temp = directory();
+    let dir = temp.path().join("data");
+    success(&dir, &["init"]);
+    let mut runtime = Runtime::start(&dir);
+    let repo = temp.path().join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    git_repository(&repo);
+    let project = success(
+        &dir,
+        &[
+            "projects",
+            "attach",
+            "--name",
+            "Check execution",
+            "--repository",
+            repo.to_str().unwrap(),
+        ],
+    );
+    let task_id = create_ready_task(
+        &dir,
+        temp.path(),
+        project["result"]["id"].as_str().unwrap(),
+        "Verified process",
+    );
+    let worker = success(
+        &dir,
+        &[
+            "workers",
+            "run",
+            "--task",
+            &task_id,
+            "--worker-label",
+            "check-fixture",
+        ],
+    );
+    let execution = worker["result"]["id"].as_str().unwrap();
+    let worktree = PathBuf::from(worker["result"]["workspace"]["path"].as_str().unwrap());
+    let manifest = serde_json::json!({"checks":[{"name":"test","argv":["/bin/sh","-c","[ -z \"$GH_TOKEN$OPENAI_API_KEY$SSH_AUTH_SOCK\" ] && [ \"$CI\" = 1 ] && printf 'private %s %s\\n' check output"],"timeout_seconds":10}]});
+    std::fs::write(
+        worktree.join("mother-checks.json"),
+        serde_json::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
+    let preview = success(&dir, &["checks", "discover", "--execution", execution]);
+    assert_eq!(preview["result"]["execution_authorized"], false);
+    assert_eq!(preview["result"]["checks"][0]["name"], "test");
+    let checked = success_with_env(
+        &dir,
+        &["checks", "run", "--execution", execution, "--name", "test"],
+        &[
+            ("GH_TOKEN", "fixture-remove"),
+            ("OPENAI_API_KEY", "fixture-remove"),
+            ("SSH_AUTH_SOCK", "fixture-remove"),
+        ],
+    );
+    let report = &checked["result"];
+    let id = report["id"].as_str().unwrap();
+    assert_eq!(report["status"], "passed");
+    assert_eq!(report["behavioral_criteria_verified"], false);
+    assert_eq!(report["task_completed"], false);
+    assert!(!report.to_string().contains("private check output"));
+    let path = report["logs"]["stdout"]["path"].as_str().unwrap();
+    assert!(
+        std::fs::read_to_string(path)
+            .unwrap()
+            .contains("private check output")
+    );
+    let client = mcp_client(&dir, true).await;
+    let read = tool(
+        &client,
+        "mother_verification_get",
+        serde_json::json!({"verification_id":id}),
+    )
+    .await
+    .structured_content
+    .unwrap();
+    assert_eq!(read["result"]["evidence_current"], true);
+    let unknown = client
+        .call_tool(
+            rmcp::model::CallToolRequestParams::new("mother_verification_run")
+                .with_arguments(serde_json::Map::new()),
+        )
+        .await;
+    assert!(unknown.is_err() || unknown.unwrap().is_error == Some(true));
+    std::fs::write(worktree.join("added-source.js"), "changed").unwrap();
+    let stale = success(&dir, &["checks", "inspect", "--check", id]);
+    assert_eq!(stale["result"]["status"], "passed");
+    assert_eq!(stale["result"]["evidence_current"], false);
+    let failure = command(
+        &dir,
+        &[
+            "checks",
+            "run",
+            "--execution",
+            execution,
+            "--",
+            "/bin/sh",
+            "-c",
+            "exit 7",
+        ],
+    );
+    assert!(!failure.status.success());
+    let value: Value = serde_json::from_slice(&failure.stdout).unwrap();
+    assert_eq!(value["result"]["status"], "failed");
+    assert_eq!(value["result"]["exit_code"], 7);
+    let mutation = command(
+        &dir,
+        &[
+            "checks",
+            "run",
+            "--execution",
+            execution,
+            "--",
+            "/bin/sh",
+            "-c",
+            "printf changed > tracked.txt",
+        ],
+    );
+    assert!(!mutation.status.success());
+    let value: Value = serde_json::from_slice(&mutation.stdout).unwrap();
+    assert_eq!(value["result"]["status"], "stale");
+    let timeout = command(
+        &dir,
+        &[
+            "checks",
+            "run",
+            "--execution",
+            execution,
+            "--timeout-seconds",
+            "1",
+            "--",
+            "/bin/sh",
+            "-c",
+            "sleep 10",
+        ],
+    );
+    assert!(!timeout.status.success());
+    let value: Value = serde_json::from_slice(&timeout.stdout).unwrap();
+    assert_eq!(value["result"]["status"], "timed_out");
+    let missing = command(
+        &dir,
+        &[
+            "checks",
+            "run",
+            "--execution",
+            execution,
+            "--",
+            "/not-an-installed-check-program",
+        ],
+    );
+    assert!(!missing.status.success());
+    let value: Value = serde_json::from_slice(&missing.stdout).unwrap();
+    assert_eq!(value["result"]["status"], "failed");
+    client.cancel().await.unwrap();
+    runtime.stop();
+    drop(runtime);
+    let mut restarted = Runtime::start(&dir);
+    let persisted = success(&dir, &["checks", "inspect", "--check", id]);
+    assert_eq!(persisted["result"]["status"], "passed");
+    assert_eq!(persisted["result"]["evidence_current"], false);
+    restarted.stop();
+}
+
+#[test]
+fn check_discovery_reads_actual_package_scripts_and_explicit_manifest_without_execution() {
+    let temp = directory();
+    let dir = temp.path().join("data");
+    success(&dir, &["init"]);
+    let mut runtime = Runtime::start(&dir);
+    let repo = temp.path().join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    git_repository(&repo);
+    let project = success(
+        &dir,
+        &[
+            "projects",
+            "attach",
+            "--name",
+            "Discovery",
+            "--repository",
+            repo.to_str().unwrap(),
+        ],
+    );
+    let task = create_ready_task(
+        &dir,
+        temp.path(),
+        project["result"]["id"].as_str().unwrap(),
+        "Discover checks",
+    );
+    let worker = success(
+        &dir,
+        &[
+            "workers",
+            "run",
+            "--task",
+            &task,
+            "--worker-label",
+            "discovery",
+        ],
+    );
+    let execution = worker["result"]["id"].as_str().unwrap();
+    let root = PathBuf::from(worker["result"]["workspace"]["path"].as_str().unwrap());
+    assert!(
+        success(&dir, &["checks", "discover", "--execution", execution])["result"]["checks"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    std::fs::write(
+        root.join("package.json"),
+        r#"{"scripts":{"test":"touch test-ran","build":"touch build-ran"}}"#,
+    )
+    .unwrap();
+    std::fs::write(root.join("pnpm-lock.yaml"), "lockfileVersion: 9").unwrap();
+    let checks = success(&dir, &["checks", "discover", "--execution", execution]);
+    assert_eq!(
+        checks["result"]["checks"][0]["argv"],
+        serde_json::json!(["pnpm", "run", "build"])
+    );
+    assert!(!root.join("test-ran").exists());
+    std::fs::write(root.join("mother-checks.json"),r#"{"checks":[{"name":"validate","argv":["python3","-m","unittest"],"timeout_seconds":30}]}"#).unwrap();
+    let checks = success(&dir, &["checks", "discover", "--execution", execution]);
+    assert_eq!(checks["result"]["checks"].as_array().unwrap().len(), 1);
+    assert_eq!(checks["result"]["checks"][0]["name"], "validate");
+    runtime.stop();
+}
+
+#[test]
+fn verification_cancellation_concurrency_cleanup_and_log_bounds_use_real_processes() {
+    let temp = directory();
+    let dir = temp.path().join("data");
+    success(&dir, &["init"]);
+    let mut runtime = Runtime::start(&dir);
+    let repo = temp.path().join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    git_repository(&repo);
+    let project = success(
+        &dir,
+        &[
+            "projects",
+            "attach",
+            "--name",
+            "Check controls",
+            "--repository",
+            repo.to_str().unwrap(),
+        ],
+    );
+    let task = create_ready_task(
+        &dir,
+        temp.path(),
+        project["result"]["id"].as_str().unwrap(),
+        "Check controls",
+    );
+    let worker = success(
+        &dir,
+        &[
+            "workers",
+            "run",
+            "--task",
+            &task,
+            "--worker-label",
+            "controls",
+        ],
+    );
+    let execution = worker["result"]["id"].as_str().unwrap();
+    let worktree = worker["result"]["workspace"]["path"].as_str().unwrap();
+    let mut runner = Command::new(env!("CARGO_BIN_EXE_motherctl"))
+        .arg("--data-dir")
+        .arg(&dir)
+        .arg("--json")
+        .args([
+            "checks",
+            "run",
+            "--execution",
+            execution,
+            "--",
+            "/bin/sh",
+            "-c",
+            "sleep 10",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let records = success(&dir, &["checks", "list", "--execution", execution]);
+        if records["result"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["status"] == "running" && r["pid"].is_number())
+        {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        !command(&dir, &["workers", "cleanup", "--execution", execution])
+            .status
+            .success()
+    );
+    assert!(Path::new(worktree).exists());
+    assert!(
+        !command(
+            &dir,
+            &["checks", "run", "--execution", execution, "--", "/bin/true"]
+        )
+        .status
+        .success()
+    );
+    assert_eq!(unsafe { libc::kill(runner.id() as i32, libc::SIGTERM) }, 0);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while runner.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(20));
+    }
+    let output = runner.wait_with_output().unwrap();
+    assert!(!output.status.success());
+    let cancelled: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(cancelled["result"]["status"], "cancelled");
+    let bounded = success(
+        &dir,
+        &[
+            "checks",
+            "run",
+            "--execution",
+            execution,
+            "--",
+            "/bin/sh",
+            "-c",
+            "head -c 100000 /dev/zero",
+        ],
+    );
+    assert_eq!(bounded["result"]["logs"]["stdout"]["bytes"], 65536);
+    assert_eq!(bounded["result"]["logs"]["stdout"]["truncated"], true);
+    assert_eq!(bounded["result"]["status"], "passed");
+    runtime.stop();
 }

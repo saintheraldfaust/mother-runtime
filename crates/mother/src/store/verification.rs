@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 fn context(tx: &Transaction<'_>, dir: &Path, execution_id: &str) -> Result<(Value, PathBuf)> {
     let worker = workers::execution(tx, execution_id)?;
-    let expected = config::worker_execution_dir(dir, execution_id)?.join("worktree");
+    let expected = workers::worktree_path(dir, execution_id)?;
     if worker["workspace"]["status"] != "ready"
         || worker["workspace"]["path"].as_str() != expected.to_str()
     {
@@ -256,7 +256,7 @@ pub(super) fn finish(
         }
         logs[stream] = json!({"path":path,"bytes":bytes.len(),"sha256":evidence::sha256(&bytes),"truncated":truncated});
     }
-    tx.execute("UPDATE verification_runs SET status=?1,revision=revision+1,snapshot_after=?2,exit_code=?3,logs=?4,detail=?5,ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?6",params![status,serde_json::to_string(&after)?,input.exit_code,serde_json::to_string(&logs)?,if unchanged{"source snapshot and revisions unchanged"}else{"source snapshot or revisions changed; evidence is stale"},input.verification_id])?;
+    tx.execute("UPDATE verification_runs SET status=?1,revision=revision+1,snapshot_after=?2,exit_code=?3,logs=?4,detail=?5,ended_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?6",params![status,serde_json::to_string(&after)?,input.exit_code,serde_json::to_string(&logs)?,if input.outcome==CheckOutcome::SpawnFailed{"process did not start; check the executable and installed tools"}else if unchanged{"source snapshot and revisions unchanged"}else{"source snapshot or revisions changed; evidence is stale"},input.verification_id])?;
     let value = get(tx, dir, &input.verification_id, false)?;
     record(tx, request, &value, "verification.finished")?;
     Ok(value)
@@ -317,6 +317,7 @@ mod tests {
             .join("worktree");
         std::fs::create_dir(&worktree).unwrap();
         std::fs::write(worktree.join("index.html"), "page").unwrap();
+        let worktree = worktree.canonicalize().unwrap();
         store
             .connection
             .execute(

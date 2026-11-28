@@ -1,3 +1,4 @@
+mod check_runner;
 mod onboarding;
 use clap::{Parser, Subcommand};
 use mother_runtime::{
@@ -69,6 +70,8 @@ enum Command {
     /// Query the running service.
     Status,
     #[command(subcommand)]
+    Checks(Checks),
+    #[command(subcommand)]
     Projects(Projects),
     #[command(subcommand)]
     Context(Context),
@@ -94,6 +97,55 @@ enum Command {
         after: u64,
         #[arg(long, default_value_t = 20)]
         limit: u32,
+    },
+}
+
+#[derive(Subcommand)]
+enum Checks {
+    /// Discover project-declared commands without executing them.
+    Discover {
+        #[arg(long)]
+        execution: String,
+    },
+    /// Run an explicitly selected check in a retained worker worktree.
+    Run {
+        #[arg(long)]
+        execution: String,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        timeout_seconds: Option<u64>,
+        #[arg(long)]
+        expected_snapshot: Option<String>,
+        #[arg(long)]
+        expected_task_revision: Option<u64>,
+        #[arg(long)]
+        expected_command: Option<String>,
+        #[arg(last = true)]
+        command: Vec<String>,
+    },
+    Inspect {
+        #[arg(long)]
+        check: String,
+    },
+    List {
+        #[arg(long)]
+        task: Option<String>,
+        #[arg(long)]
+        project: Option<String>,
+        #[arg(long)]
+        execution: Option<String>,
+        #[arg(long, default_value_t = 0)]
+        after: u64,
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
+    /// Mark lost check supervision without signaling a stored PID.
+    Abandon {
+        #[arg(long)]
+        check: String,
+        #[arg(long)]
+        force: bool,
     },
 }
 
@@ -609,6 +661,68 @@ async fn run(cli: Cli) -> Result<bool> {
         Command::Mcp => {
             mcp::serve(dir).await?;
             Ok(true)
+        }
+        Command::Checks(Checks::Discover { execution }) => {
+            let value = check_runner::discover(&dir, &execution).await?;
+            output(&serde_json::json!({"result":value}), cli.json)?;
+            Ok(true)
+        }
+        Command::Checks(Checks::Run {
+            execution,
+            name,
+            timeout_seconds,
+            expected_snapshot,
+            expected_task_revision,
+            expected_command,
+            command,
+        }) => {
+            check_runner::run(
+                &dir,
+                execution,
+                name,
+                command,
+                timeout_seconds,
+                expected_snapshot,
+                expected_task_revision,
+                expected_command,
+                cli.json,
+            )
+            .await
+        }
+        Command::Checks(Checks::Inspect { check }) => {
+            submit(
+                &dir,
+                None,
+                Operation::VerificationGet {
+                    verification_id: check,
+                },
+                cli.json,
+            )
+            .await
+        }
+        Command::Checks(Checks::List {
+            task,
+            project,
+            execution,
+            after,
+            limit,
+        }) => {
+            submit(
+                &dir,
+                None,
+                Operation::VerificationsList {
+                    task_id: task,
+                    project_id: project,
+                    execution_id: execution,
+                    after,
+                    limit,
+                },
+                cli.json,
+            )
+            .await
+        }
+        Command::Checks(Checks::Abandon { check, force }) => {
+            check_runner::abandon(&dir, check, force, cli.json).await
         }
         Command::Doctor => {
             let result = runtime::doctor(&dir).await;

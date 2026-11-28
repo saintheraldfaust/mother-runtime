@@ -175,7 +175,7 @@ fn worker_root(dir: &Path, execution_id: &str) -> Result<PathBuf> {
     Ok(root)
 }
 
-fn worktree_path(dir: &Path, execution_id: &str) -> Result<PathBuf> {
+pub(super) fn worktree_path(dir: &Path, execution_id: &str) -> Result<PathBuf> {
     let root = worker_root(dir, execution_id)?;
     let path = root.join("worktree");
     let metadata = std::fs::symlink_metadata(&path)?;

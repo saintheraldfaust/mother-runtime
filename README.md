@@ -78,9 +78,10 @@ its declared SHA-256 contract, and a real Codex CLI client has queried Mother th
 MCP. Interactive VS Code integration and cross-assistant continuation have not yet
 been verified end to end.
 
-File observations verify content against task contracts. Automated test execution,
-independent review, human approval records and GitHub write workflows are not yet
-implemented. Persona capability checks apply when clients supply a persona claim;
+File observations verify content against task contracts. Owner-run command checks
+record real exits and source freshness; they do not verify arbitrary behavioral
+criteria. Independent review, human approval records and GitHub write workflows
+are not yet implemented. Persona capability checks apply when clients supply a persona claim;
 authenticated persona enforcement is pending. Local clients share the authority of
 the operating-system user.
 

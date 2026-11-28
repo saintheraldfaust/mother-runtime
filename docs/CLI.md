@@ -135,3 +135,14 @@ The current terminal-action changes add optional `--expected-task-revision N` to
 and SIGINT by stopping their worker process group and recording the result. A stopped
 run produces a killed process and a failed task with retained files. These changes
 pass regression and simulated-terminal checks. See [terminal controls](TUI.md).
+
+## Check execution
+
+`checks discover --execution ID` lists proposed project checks without execution.
+`checks run --execution ID --name NAME [--timeout-seconds N]` runs a selected check;
+advanced commands can follow `--` as separate arguments. Optional expected snapshot,
+task revision and command-digest flags reject changes after a plan was reviewed.
+`checks inspect --check ID` rechecks source freshness; `checks list` accepts task,
+project, execution and cursor filters. `checks abandon --check ID [--force]` records
+lost supervision without signaling stored PIDs. Run returns 1 for failed, stale,
+timed-out, cancelled or unstarted commands. See [verification](VERIFICATION.md).

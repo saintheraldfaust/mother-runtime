@@ -227,3 +227,12 @@ Both may be omitted for an objective-only task. Legacy path objects in the crite
 array remain supported. Behavioral criteria and discovered artifacts are never
 returned as verified acceptance merely because a worker exited successfully. See
 [task contracts](ORCHESTRATION.md) for compatibility and completion semantics.
+
+## Command-check reads
+
+`mother_verifications_list` accepts optional task_id, project_id, execution_id, after
+and limit. `mother_verification_get` accepts verification_id and rechecks current
+source freshness. `mother://verifications/{verification_id}` is the equivalent
+resource. Responses include actual process outcome metadata, source fingerprints
+and private log hashes, not raw logs or behavioral approval. There is no MCP tool
+for starting, finishing or abandoning checks or executing arbitrary commands.

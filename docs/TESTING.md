@@ -9,7 +9,7 @@ cargo test --workspace --locked
 cargo deny --locked check
 ```
 
-The current suite passes 54 unit tests and twenty-two process integration tests.
+The current suite passes 54 unit tests and twenty-five process integration tests.
 Tests use temporary local directories and never touch real account credentials,
 remotes, or the default `~/.mother` installation.
 
@@ -178,7 +178,7 @@ this milestone's hosted results must be checked after publication.
 
 New regression cases cover task-form project binding and retry keys, multiline and
 Unicode editing, stale launch rejection before lease acquisition, and graceful
-SIGTERM termination with durable killed/failed state. The updated workspace suite passes all 76 tests.
+SIGTERM termination with durable killed/failed state. The updated workspace suite passes all 79 tests.
 
 A scripted PTY exercise passed project registration, task creation, readiness,
 empty-HEAD rejection without a lease, retry after an initial commit, fake Codex
@@ -205,3 +205,10 @@ symlink/hard-link/file-count rejection, stale plan rejection, revision checks,
 concurrency and cleanup guards, exact start replay, historical freshness rechecks,
 source-mutating completion, append-only events and audit rollback. These fixtures
 test record semantics; no new check command execution is claimed at this checkpoint.
+
+Command-runner process tests execute real local shell checks, verify cleared token
+and SSH-agent variables, private bounded logs, nonzero exits, timeouts, cancellation,
+concurrent-run/cleanup rejection, source mutation, later staleness and service restart.
+Separate tests discover actual package scripts and explicit manifests without running
+them. MCP reads retrieve results while command-start tools remain unavailable. No
+paid model call or real application/browser correctness is inferred from these checks.
